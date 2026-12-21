@@ -13,10 +13,10 @@ describe('drills', () => {
   });
 
   it('parses URL params', () => {
-    const fallback = { spotTypes: ['RFI' as const], positions: [] };
-    expect(drillFromParams(new URLSearchParams('spot=vsOpen:BTN:CO'), fallback).spotIds).toEqual(['vsOpen:BTN:CO']);
-    expect(spotsForDrill(drillFromParams(new URLSearchParams('type=mixed'), fallback))).toHaveLength(SPOTS.length);
-    expect(drillFromParams(new URLSearchParams('type=bbDefense'), fallback).spotTypes).toEqual(['bbDefense']);
-    expect(drillFromParams(new URLSearchParams(''), fallback)).toBe(fallback);
+    expect(drillFromParams(new URLSearchParams('spot=squeeze:BTN:HJ+CO'))?.spotIds).toEqual(['squeeze:BTN:HJ+CO']);
+    expect(spotsForDrill(drillFromParams(new URLSearchParams('type=mixed'))!)).toHaveLength(SPOTS.length);
+    expect(drillFromParams(new URLSearchParams('type=vsLimp'))?.spotTypes).toEqual(['vsLimp']);
+    expect(drillFromParams(new URLSearchParams(''))).toBeUndefined();
+    expect(drillFromParams(new URLSearchParams('type=nope'))).toBeUndefined();
   });
 });

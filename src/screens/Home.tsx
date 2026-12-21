@@ -1,15 +1,34 @@
 import { Logo } from '../components/AppShell';
-import { ArrowRightIcon, ChartIcon, FlameIcon, GridIcon, TargetIcon } from '../components/icons';
+import { ArrowRightIcon, BookIcon, ChartIcon, FlameIcon, GridIcon, TargetIcon } from '../components/icons';
+import { ModePicker } from '../components/ModePicker';
 import { LinkButton, Panel, SectionTitle, StatTile } from '../components/ui';
+import { LESSONS, LESSON_IDS } from '../learn/lessons';
+import { completionPercent, continueIndex, isCompleted } from '../learn/progress';
+import { MODE_INFO } from '../poker/modes';
 import { summarize, currentStreak, weakestSpots } from '../poker/stats';
-import { SPOT_TYPE_DESCRIPTIONS, SPOT_TYPE_LABELS, SPOT_TYPES, getSpot } from '../poker/spots';
+import { ADVANCED_SPOT_TYPES, CORE_SPOT_TYPES, SPOT_TYPE_DESCRIPTIONS, SPOT_TYPE_LABELS, getSpot, type SpotType } from '../poker/spots';
 import { href } from '../router';
 import { useAppData } from '../state/store';
 
-const QUICK_DRILLS = [
-  ...SPOT_TYPES.map((t) => ({ type: t as string, label: SPOT_TYPE_LABELS[t], desc: SPOT_TYPE_DESCRIPTIONS[t] })),
-  { type: 'mixed', label: 'Mixed', desc: 'Every spot, shuffled' },
+const drillsFor = (types: SpotType[]) =>
+  types.map((t) => ({ type: t as string, label: SPOT_TYPE_LABELS[t], desc: SPOT_TYPE_DESCRIPTIONS[t] }));
+
+const DRILL_GROUPS = [
+  { title: 'Core spots', drills: drillsFor(CORE_SPOT_TYPES) },
+  { title: 'Advanced spots', drills: [...drillsFor(ADVANCED_SPOT_TYPES), { type: 'mixed', label: 'Mixed', desc: 'Every spot, shuffled' }] },
 ];
+
+function DrillCard({ type, label, desc }: { type: string; label: string; desc: string }) {
+  return (
+    <a
+      href={href('/train', { type })}
+      className="group flex min-h-[88px] flex-col justify-between rounded-2xl border border-line bg-surface-2 p-3.5 transition hover:border-mint/40 hover:bg-surface-3 active:scale-[0.98]"
+    >
+      <span className="text-[16px] font-bold">{label}</span>
+      <span className="mt-1 text-xs leading-snug text-muted">{desc}</span>
+    </a>
+  );
+}
 
 export function HomeScreen() {
   const data = useAppData();
@@ -17,6 +36,9 @@ export function HomeScreen() {
   const streak = currentStreak(data.history);
   const weak = weakestSpots(data.history, 10, 1)[0];
   const weakSpot = weak ? getSpot(weak.spotId) : undefined;
+  const { mode } = data.settings;
+  const lessonsDone = LESSON_IDS.filter((id) => isCompleted(data.lessons[id])).length;
+  const nextLesson = LESSONS[continueIndex(LESSON_IDS, data.lessons)];
 
   return (
     <div className="space-y-5 pb-4">
@@ -45,10 +67,34 @@ export function HomeScreen() {
           />
           <StatTile label="Accuracy" value={summary.total ? `${Math.round(summary.accuracy)}%` : '—'} hint={`${summary.total} hands`} />
         </div>
-        <LinkButton href={href('/train')} variant="primary" className="mt-6 h-14 w-full text-[17px] sm:w-auto sm:px-10">
-          Start training <ArrowRightIcon width={20} height={20} strokeWidth={2.4} />
+        <div className="mt-6">
+          <div className="mb-2 text-xs font-semibold uppercase tracking-[0.08em] text-muted">Training mode</div>
+          <ModePicker value={mode} />
+        </div>
+        <LinkButton href={href('/train')} variant="primary" className="mt-4 h-14 w-full text-[17px] sm:w-auto sm:px-10">
+          Start training · {MODE_INFO[mode].label} <ArrowRightIcon width={20} height={20} strokeWidth={2.4} />
         </LinkButton>
       </section>
+
+      {lessonsDone < LESSONS.length && (
+        <a
+          href={href('/learn', { lesson: nextLesson.id })}
+          className="flex items-center gap-4 rounded-3xl border border-mint/25 bg-mint/[0.06] p-4 transition hover:bg-mint/10"
+        >
+          <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-mint/15 text-mint">
+            <BookIcon />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-semibold text-mint">
+              {lessonsDone === 0 ? 'New to preflop? Start the course' : `Continue learning · ${completionPercent(LESSON_IDS, data.lessons)}%`}
+            </span>
+            <span className="block truncate text-[15px] font-semibold">
+              Lesson {LESSONS.indexOf(nextLesson) + 1}: {nextLesson.title}
+            </span>
+          </span>
+          <ArrowRightIcon className="shrink-0 text-muted" />
+        </a>
+      )}
 
       {weak && weakSpot && (
         <a
@@ -68,20 +114,17 @@ export function HomeScreen() {
         </a>
       )}
 
-      <Panel>
-        <SectionTitle>Quick drills</SectionTitle>
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
-          {QUICK_DRILLS.map((d) => (
-            <a
-              key={d.type}
-              href={href('/train', { type: d.type })}
-              className="group flex min-h-[88px] flex-col justify-between rounded-2xl border border-line bg-surface-2 p-3.5 transition hover:border-mint/40 hover:bg-surface-3 active:scale-[0.98]"
-            >
-              <span className="text-[16px] font-bold">{d.label}</span>
-              <span className="mt-1 text-xs leading-snug text-muted">{d.desc}</span>
-            </a>
-          ))}
-        </div>
+      <Panel className="space-y-5">
+        {DRILL_GROUPS.map((group) => (
+          <div key={group.title}>
+            <SectionTitle>Quick drills · {group.title}</SectionTitle>
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+              {group.drills.map((d) => (
+                <DrillCard key={d.type} {...d} />
+              ))}
+            </div>
+          </div>
+        ))}
       </Panel>
 
       <div className="grid grid-cols-2 gap-2.5">

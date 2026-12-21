@@ -4,7 +4,7 @@ import { getSpot } from './spots';
 import type { ActionFrequencies } from './ranges';
 
 const spot = getSpot('vsOpen:BTN:CO')!;
-const f = (raise: number, call: number): ActionFrequencies => ({ raise, call, fold: 100 - raise - call, allin: 0 });
+const f = (raise: number, call: number): ActionFrequencies => ({ raise, call, fold: 100 - raise - call, allin: 0, check: 0 });
 
 describe('grading', () => {
   it('0% → mistake', () => {

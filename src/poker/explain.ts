@@ -5,7 +5,7 @@
 import { parseHandClass, rankIndex, type HandClass } from './cards';
 import { isInPositionPostflop, POSITION_NAMES } from './positions';
 import type { ActionFrequencies } from './ranges';
-import { raiseName, type ActionKind, type Spot } from './spots';
+import type { ActionKind, Spot, SpotType } from './spots';
 
 export type HandCategory =
   | 'premiumPair'
@@ -128,15 +128,38 @@ export function handName(hand: HandClass): string {
   return `${high}${low} ${suited ? 'suited' : 'offsuit'}`;
 }
 
+/** Name of the aggressive action per spot type, for text. */
+const RAISE_NAME: Record<SpotType, string> = {
+  RFI: 'raise',
+  vsOpen: '3-bet',
+  bbDefense: '3-bet',
+  vs3bet: '4-bet',
+  vsLimp: 'iso-raise',
+  bbVsLimp: 'raise',
+  squeeze: 'squeeze',
+  vs4bet: '5-bet',
+  cold4bet: 'cold 4-bet',
+};
+
 export function actionName(spot: Spot, kind: ActionKind): string {
-  if (kind === 'raise') return spot.type === 'RFI' ? 'raise' : raiseName(spot.type);
-  if (kind === 'allin') return 'all-in';
-  return kind;
+  switch (kind) {
+    case 'raise':
+      return RAISE_NAME[spot.type];
+    case 'allin':
+      return spot.type === 'vs4bet' ? '5-bet all-in' : 'all-in';
+    case 'call':
+      return spot.type === 'vsLimp' ? 'overlimp' : 'call';
+    default:
+      return kind;
+  }
 }
 
-function role(kind: ActionKind): ActionRole {
+function role(kind: ActionKind): ActionRole | 'check' {
   return kind === 'allin' ? 'raise' : kind;
 }
+
+const CHECK_REASON =
+  'it is not strong enough to raise for value, and checking sees the flop for free — never fold when you can check';
 
 function verdict(spot: Spot, freqs: ActionFrequencies): { main: ActionKind; text: string } {
   const sorted = [...spot.actions].map((a) => a.kind).sort((a, b) => freqs[b] - freqs[a]);
@@ -144,8 +167,8 @@ function verdict(spot: Spot, freqs: ActionFrequencies): { main: ActionKind; text
   const second = sorted[1];
   const mainFreq = freqs[main];
   const name = (k: ActionKind) => actionName(spot, k);
-  const article = (word: string) => (/^[aeiou34]/i.test(word) ? 'an' : 'a');
-  if (mainFreq >= 95) return { main, text: `${article(name(main))} clear ${name(main)}` };
+  const article = (word: string) => (/^[aeiou]/i.test(word) ? 'an' : 'a');
+  if (mainFreq >= 95 || !second) return { main, text: `${article(name(main))} clear ${name(main)}` };
   if (mainFreq >= 50) {
     return { main, text: `mostly ${article(name(main))} ${name(main)}, sometimes ${article(name(second))} ${name(second)}` };
   }
@@ -189,12 +212,61 @@ function context(spot: Spot): string {
         ? `${range}, and being in position makes calling more attractive.`
         : `${range}, and out of position you should continue tightly: strong hands, plus a few 4-bet bluffs with good blockers.`;
     }
+    case 'vsLimp':
+      return spot.others.length > 1
+        ? 'With two limpers the pot is already multiway, so iso-raise a bit tighter and overlimp hands that love multiway pots (small pairs, suited aces and connectors).'
+        : `Limpers usually hold weak, capped hands, so iso-raising${hero === 'SB' ? ' (bigger, since you are out of position)' : ''} wins the dead money or gets you heads-up with the initiative; overlimp only speculative suited hands and small pairs.`;
+    case 'bbVsLimp':
+      return 'Nobody raised, so you can see the flop for free: raise your strong hands (plus a few bluffs) to punish the weak limping range, and check everything else.';
+    case 'squeeze':
+      return `The caller's range is capped (they did not 3-bet) and there is dead money in the pot, so squeezing big works often — but two players can have a hand, so you continue tighter than vs a single open${hero === 'SB' || hero === 'BB' ? ', and calling out of position is unattractive' : ''}.`;
+    case 'vs4bet':
+      return `Facing a 4-bet with 100bb stacks you are already pot-committed with your best hands, so you mostly jam or fold; you flat only strong hands that play well ${isInPositionPostflop(hero, villain!) ? 'in position' : 'even out of position'}.`;
+    case 'cold4bet':
+      return 'You face both an opener and a 3-bettor, so a cold 4-bet needs the very top of your range (QQ+, AK) plus a few blocker bluffs like A5s.';
   }
 }
 
 /** 1–2 sentence explanation of the correct play. */
 export function explain(spot: Spot, hand: HandClass, freqs: ActionFrequencies): string {
   const { main, text } = verdict(spot, freqs);
-  const reason = REASONS[categorize(hand)][role(main)];
+  const r = role(main);
+  const reason = r === 'check' ? CHECK_REASON : REASONS[categorize(hand)][r];
   return `${handName(hand)} is ${text} here: ${reason}. ${context(spot)}`;
+}
+
+/** The basic idea of each spot type, in simple words (Beginner mode). */
+export const SIMPLE_CONCEPTS: Record<SpotType, string> = {
+  RFI: 'When everyone folds to you, either raise or fold — don’t just call (limp). The more players still to act behind you, the fewer hands you should play.',
+  vsOpen: 'Against a raise you need a stronger hand than the raiser would open with. Play your best hands aggressively (3-bet) and fold the weak ones.',
+  bbDefense: 'In the big blind you already paid 1bb and you act last before the flop, so calling is cheap. That’s why the BB defends many hands — but true junk still folds.',
+  vs3bet: 'When your open gets re-raised, keep only your stronger hands. Fold the weakest part of your opening range.',
+  vsLimp: 'Limpers usually have weak hands. Raise your good hands to take control of the pot; fold most weak ones.',
+  bbVsLimp: 'If nobody raised, you can see the flop for free — so never fold. Raise your strong hands, check the rest.',
+  squeeze: 'With a raiser and a caller, raise big with your best hands and fold most others.',
+  vs4bet: 'Facing a 4-bet, keep only premium hands. With 100bb stacks the best ones simply go all-in.',
+  cold4bet: 'When there is already a raise and a re-raise, only the very best hands should continue.',
+};
+
+const SIMPLE_HAND: Record<HandCategory, string> = {
+  premiumPair: 'one of the very best starting hands',
+  bigPair: 'a strong pair',
+  midPair: 'a medium pair',
+  smallPair: 'a small pair that mostly needs to hit a set',
+  aceKing: 'a premium hand',
+  bigAce: 'a strong ace',
+  suitedWheelAce: 'a suited ace with a weak kicker',
+  suitedAce: 'a suited ace with a weak kicker',
+  offsuitAce: 'an ace with a weak kicker',
+  suitedBroadway: 'two suited high cards',
+  offsuitBroadway: 'two high cards',
+  suitedConnector: 'a suited connector — playable but not strong',
+  suitedOther: 'a weak suited hand',
+  offsuitOther: 'a weak hand',
+};
+
+/** Short, beginner-friendly explanation: the verdict in simple words + the basic concept. */
+export function explainSimple(spot: Spot, hand: HandClass, freqs: ActionFrequencies): string {
+  const { text } = verdict(spot, freqs);
+  return `${handName(hand)} is ${SIMPLE_HAND[categorize(hand)]}, so this is ${text}. ${SIMPLE_CONCEPTS[spot.type]}`;
 }

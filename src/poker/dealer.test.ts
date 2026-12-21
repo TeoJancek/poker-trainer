@@ -38,6 +38,23 @@ describe('dealer', () => {
     }
   });
 
+  it('only deals 3-bet hands vs a 4-bet', () => {
+    const spot = getSpot('vs4bet:BTN:CO')!;
+    const threeBets = getRange('vsOpen:BTN:CO');
+    const random = seededRandom(11);
+    for (let i = 0; i < 300; i++) expect(threeBets[dealHand(spot, 'close', random).hand].raise).toBeGreaterThan(0);
+  });
+
+  it('picks spot types evenly, not by how many spots each type has', () => {
+    const random = seededRandom(5);
+    const counts = new Map<string, number>();
+    for (let i = 0; i < 4500; i++) {
+      const t = deal(SPOTS, 'realistic', random).spot.type;
+      counts.set(t, (counts.get(t) ?? 0) + 1);
+    }
+    for (const n of counts.values()) expect(n).toBeGreaterThan(350);
+  });
+
   it('deals from the given spots only', () => {
     const subset = SPOTS.filter((s) => s.type === 'bbDefense');
     const random = seededRandom(3);

@@ -1,11 +1,12 @@
 import type { ComponentType, ReactNode, SVGProps } from 'react';
 import { href, useRoute, type RoutePath } from '../router';
-import { ChartIcon, GearIcon, GridIcon, HomeIcon, PlayIcon } from './icons';
+import { BookIcon, ChartIcon, GearIcon, GridIcon, HomeIcon, PlayIcon } from './icons';
 import { cx } from './theme';
 
 const NAV: { path: RoutePath; label: string; Icon: ComponentType<SVGProps<SVGSVGElement>> }[] = [
   { path: '/', label: 'Home', Icon: HomeIcon },
   { path: '/train', label: 'Train', Icon: PlayIcon },
+  { path: '/learn', label: 'Learn', Icon: BookIcon },
   { path: '/ranges', label: 'Ranges', Icon: GridIcon },
   { path: '/stats', label: 'Stats', Icon: ChartIcon },
   { path: '/settings', label: 'Settings', Icon: GearIcon },
@@ -23,7 +24,9 @@ export function Logo() {
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { path } = useRoute();
+  const route = useRoute();
+  // The glossary lives under the Learn tab.
+  const path: RoutePath = route.path === '/glossary' ? '/learn' : route.path;
   return (
     <div className="flex min-h-dvh flex-col">
       {/* Top nav — tablets & desktop */}
@@ -55,7 +58,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       {/* Bottom tab bar — phones */}
       <nav className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-line/70 bg-bg/90 backdrop-blur-xl topnav:hidden">
-        <div className="mx-auto grid h-16 max-w-lg grid-cols-5">
+        <div className="mx-auto grid h-16 max-w-lg grid-cols-6">
           {NAV.map(({ path: p, label, Icon }) => (
             <a
               key={p}

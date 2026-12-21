@@ -8,7 +8,7 @@ function polar(slot: number, r = 1, angleOffset = 0): { x: number; y: number } {
   return { x: 50 + 50 * r * Math.cos(angle), y: 50 + 50 * r * Math.sin(angle) };
 }
 
-function Chips({ amount, label, x, y }: { amount: number; label?: string; x: number; y: number }) {
+function Chips({ amount, label, passive, x, y }: { amount: number; label?: string; passive?: boolean; x: number; y: number }) {
   return (
     <div
       className="absolute z-10 flex -translate-x-1/2 -translate-y-1/2 items-center gap-1 animate-pop"
@@ -20,7 +20,7 @@ function Chips({ amount, label, x, y }: { amount: number; label?: string; x: num
       <span
         className={cx(
           'whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-white sm:text-xs',
-          label ? 'bg-act-raise/90' : 'bg-black/45',
+          !label ? 'bg-black/45' : passive ? 'bg-act-call/90' : 'bg-act-raise/90',
         )}
       >
         {label ? `${label} ${formatBb(amount)}` : formatBb(amount)}
@@ -57,7 +57,10 @@ function Seat({ seat, isHero, x, y }: { seat: SeatState; isHero: boolean; x: num
   );
 }
 
-/** Short action label shown on the chips, e.g. "Raise" or "3-bet" (blinds show just the amount). */
+/** Limps and calls are drawn green, raises orange (same colours as the action buttons). */
+const isPassive = (seat: SeatState) => seat.lastVerb === 'limp' || seat.lastVerb === 'call';
+
+/** Short action label shown on the chips, e.g. "Raise", "Limp" or "3-bet" (blinds show just the amount). */
 function chipLabel(seat: SeatState): string | undefined {
   return seat.folded ? undefined : seat.lastAction?.split(' ')[0];
 }
@@ -90,7 +93,7 @@ export function PokerTable({ spot }: { spot: Spot }) {
           // top/bottom seats sit on the long edge, so their chips need to move further in
           const r = slot === 0 || slot === 3 ? 0.5 : 0.58;
           const at = polar(slot, r, slot === 0 || slot === 3 ? -14 : 0);
-          return <Chips key={`c${seat.position}`} amount={seat.bet} label={chipLabel(seat)} x={at.x} y={at.y} />;
+          return <Chips key={`c${seat.position}`} amount={seat.bet} label={chipLabel(seat)} passive={isPassive(seat)} x={at.x} y={at.y} />;
         })}
         {/* dealer button */}
         <div
