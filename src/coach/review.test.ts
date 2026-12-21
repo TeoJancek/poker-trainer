@@ -165,3 +165,16 @@ describe('deckStats / dueForecast', () => {
     expect(dueForecast(deck, DAY, 4)[3].date).toBe('2026-12-24');
   });
 });
+
+describe('a card answered twice in one day', () => {
+  it('moves up only once (Review session, then the same card in the Daily Drill)', () => {
+    const today = '2026-12-21';
+    let deck = addMistake(emptyDeck(), 'RFI:CO', 'K8o', '2026-12-20', 1);
+    deck = applyReview(deck, 'RFI:CO|K8o', true, today, 2);
+    expect(deck.cards['RFI:CO|K8o']).toMatchObject({ step: 1, due: '2026-12-24' });
+    deck = applyReview(deck, 'RFI:CO|K8o', true, today, 3);
+    expect(deck.cards['RFI:CO|K8o']).toMatchObject({ step: 1, due: '2026-12-24', reviews: 2 });
+    deck = applyReview(deck, 'RFI:CO|K8o', false, today, 4);
+    expect(deck.cards['RFI:CO|K8o']).toMatchObject({ step: 0, due: '2026-12-22' });
+  });
+});

@@ -471,7 +471,7 @@ export function seedReviewDeck(history: readonly HistoryRecord[], now: number): 
   const deck: ReviewDeck = { cards: {}, retired: 0 };
   for (let i = history.length - 1; i >= 0 && Object.keys(deck.cards).length < REVIEW_SEED_MAX; i--) {
     const r = history[i];
-    if (r.result !== 'mistake' || toLocalDate(r.ts) < since) continue;
+    if (r.result !== 'mistake' || toLocalDate(r.ts) < since || !getSpot(r.spotId) || !isHand(r.hand)) continue;
     const id = reviewCardId(r.spotId, r.hand);
     if (!deck.cards[id]) deck.cards[id] = { id, spotId: r.spotId, hand: r.hand, step: 0, due: today, addedAt: r.ts, lapses: 0, reviews: 0 };
   }

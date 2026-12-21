@@ -27,6 +27,7 @@ the full 13×13 range with your hand highlighted.
   - Every hand you get wrong (trainer, quizzes, checkups, daily drill) goes into a review deck as that exact spot + hand.
   - A card comes back after 1, 3, 7, 14 and 30 days. Passing a review (correct or mixed) moves it to the next interval; a wrong answer sends it back to 1 day. After the 30-day step it retires.
   - The same spot + hand is never added twice: getting it wrong again just resets its interval.
+  - A card moves up at most once per due date: if you pass it in Review and meet it again in the Daily Drill the same day, it doesn't jump another step.
 - **Daily Drill:**
   - 10 hands a day: up to 5 due review cards, the rest from your latest report's top leaks (or your weakest spots before your first checkup).
   - A day streak 🔥, a monthly calendar heatmap, and a summary at the end ("8/10 — BB Defense improving").
@@ -260,8 +261,14 @@ All knobs are constants in **`src/coach/config.ts`**; `src/coach/leaks.test.ts` 
    With fewer hands you see "Not enough data yet". 15 pp is a deliberately cautious gap for 8–10-hand samples: small random dips don't trip it, real leaks (e.g. 45% vs 80%) do.
 6. **Severity:** `score = gap in pp × average cost per hand × min(2, √(hands / 8))`. **Big** ≥ 12, **Medium** ≥ 5, else **Small** (`SEVERITY_BIG`, `SEVERITY_MEDIUM`).
 7. **De-duplication:** a broad leak is dropped when a narrower flagged slice explains ≥ 60% of its misses, and a narrower one is dropped unless it is ≥ 10 pp worse than its parent. At most `MAX_LEAKS = 6` leaks are shown.
-8. **Strengths:** at least 8 hands and ≥ 85% accuracy (`STRENGTH_MIN_ACCURACY`), not overlapping a leak, at most 3.
-9. **Fixed leak:** a leak from the previous report counts as fixed when the new report has ≥ 8 hands in that slice and no longer flags it.
+8. **Overall leak:** the rule above is relative to your own level, so someone equally weak everywhere would get no leak. When a checkup scores below `GLOBAL_LEAK_MAX_ACCURACY = 70`% and one direction holds ≥ 60% of all misses (`GLOBAL_LEAK_DIRECTION_SHARE`), an overall leak is added, e.g. "You fold too often across the board".
+9. **Strengths:** at least 8 hands and ≥ 85% accuracy (`STRENGTH_MIN_ACCURACY`), not overlapping a leak, at most 3.
+10. **Fixed leak:** a leak from the previous report counts as fixed (and earns the badge) only when all of these hold:
+    - the new checkup is a full one, not Quick;
+    - it has ≥ 8 hands in that slice, at least `FIX_MIN_CHECKUP_HANDS = 4` of them from the checkup itself;
+    - the slice improved by ≥ `FIX_MIN_IMPROVEMENT_PP = 10` points;
+    - the leak is no longer flagged.
+11. **Fix it** drills stay inside the checkup's scope: a Core checkup's "Big pairs" leak deals big pairs in RFI, vs Open, BB Defense and vs 3-bet.
 
 What's approximate:
 - Severity and the de-duplication thresholds are heuristics calibrated on simulated players, not statistics.

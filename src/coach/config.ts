@@ -90,3 +90,23 @@ export const MAX_LEAK_EXAMPLES = 3;
  */
 export const CHECKUP_PURE_FREQ = 99.5;
 export const CHECKUP_TRIVIAL_RADIUS = 2;
+
+// ───────────────────────────── Overall leak ─────────────────────────────
+/**
+ * The leak rule is relative (a slice vs your own overall level), so a player who is equally bad
+ * everywhere would get no leak at all. Extra rule: when the checkup's overall accuracy is below
+ * GLOBAL_LEAK_MAX_ACCURACY and one direction holds at least GLOBAL_LEAK_DIRECTION_SHARE of all
+ * missed mass, an overall leak is added ("You fold too often across the board"), unless a leak in
+ * that direction is already reported. Its severity uses the gap to STRENGTH_MIN_ACCURACY.
+ */
+export const GLOBAL_LEAK_MAX_ACCURACY = 70;
+export const GLOBAL_LEAK_DIRECTION_SHARE = 0.6;
+
+// ───────────────────────────── Fixed leaks ─────────────────────────────
+/**
+ * A leak from the previous report only counts as fixed (report line + "Leak fixed" badge) when the
+ * new report is a full checkup (not Quick), has at least FIX_MIN_CHECKUP_HANDS checkup hands in that
+ * slice, no longer flags it, and the slice improved by at least FIX_MIN_IMPROVEMENT_PP.
+ */
+export const FIX_MIN_CHECKUP_HANDS = 4;
+export const FIX_MIN_IMPROVEMENT_PP = 10;

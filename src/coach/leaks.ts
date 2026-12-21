@@ -53,14 +53,14 @@ import {
   SEVERITY_SIZE_CAP,
   STRENGTH_MIN_ACCURACY,
   TRAINING_WEIGHT,
-  TRAINING_WINDOW_DAYS,
-} from './config';
+  TRAINING_WINDOW_DAYS, FIX_MIN_CHECKUP_HANDS, FIX_MIN_IMPROVEMENT_PP, GLOBAL_LEAK_DIRECTION_SHARE, GLOBAL_LEAK_MAX_ACCURACY } from './config';
 import { toLocalDate } from './dates';
 import { HAND_GROUP_LABELS, handGroup, handsInGroup } from './handGroups';
 import { DEFAULT_LESSON, SPOT_TYPE_LESSON, VILLAIN_BUCKET_LABELS, villainBucket } from './meta';
 import {
   DIRECTIONS,
   type CheckupRun,
+  type CheckupScope,
   type Direction,
   type Leak,
   type LeakExample,
@@ -317,12 +317,17 @@ function dealable(spot: Spot, hand: HandClass): boolean {
   return !entry || getRange(entry)[hand].raise > 0;
 }
 
-/** The "Fix it" drill for a slice: its spots, restricted to its hand group. */
-export function drillForSlice(filter: SliceFilter): DrillConfig {
+/**
+ * The "Fix it" drill for a slice: its spots, restricted to its hand group. With a checkup scope,
+ * only spot types that checkup covers (a Core checkup's "Big pairs" leak drills big pairs in RFI,
+ * vs Open, BB Defense and vs 3-bet — not cold 4-bets).
+ */
+export function drillForSlice(filter: SliceFilter, scope?: CheckupScope): DrillConfig {
+  const scopeTypes = scope ? checkupSpotTypes(scope) : [...SPOT_TYPES];
   const spotSide = filter.spotType !== undefined || filter.hero !== undefined || filter.villainBucket !== undefined || filter.inPosition !== undefined;
-  const spots = spotSide ? spotsMatching(filter) : [...SPOTS];
+  const spots = (spotSide ? spotsMatching(filter) : [...SPOTS]).filter((s) => scopeTypes.includes(s.type));
   const drill: DrillConfig = {
-    spotTypes: filter.spotType ? [filter.spotType] : spotSide ? [...new Set(spots.map((s) => s.type))] : [...SPOT_TYPES],
+    spotTypes: filter.spotType ? [filter.spotType] : spotSide ? [...new Set(spots.map((s) => s.type))] : [...scopeTypes],
     positions: filter.hero ? [filter.hero] : [],
     label: `Fix: ${sliceLabel(filter)}`,
   };
@@ -546,7 +551,8 @@ function mixedDirections(d: Record<Direction, number>): boolean {
  * misses in the leak's dominant direction, costliest first.
  */
 function examplesFor(s: Slice, answers: readonly Answer[], direction: Direction): LeakExample[] {
-  const rank = (a: Answer) => (a.source === 'checkup' ? 0 : 2) + (a.direction === direction ? 0 : 1);
+  // Misses in the leak's own direction first (a "too loose" leak shouldn't show a passive call), then checkup before training.
+  const rank = (a: Answer) => (a.direction === direction ? 0 : 2) + (a.source === 'checkup' ? 0 : 1);
   const misses = s.members
     .map((i) => answers[i])
     .filter((a) => a.result !== 'correct')
@@ -562,8 +568,9 @@ function examplesFor(s: Slice, answers: readonly Answer[], direction: Direction)
   return out;
 }
 
-function toLeak(s: Slice, overall: number, answers: readonly Answer[]): Leak {
-  const gap = overall - s.accuracy;
+function toLeak(s: Slice, overall: number, answers: readonly Answer[], scope: CheckupScope, gapOverride?: number): Leak {
+  const gap = gapOverride ?? overall - s.accuracy;
+  const mixed = mixedDirections(s.directions);
   const severityScoreValue = severityScore(gap, s.cost, s.hands);
   const direction = dominantDirection(s.directions);
   const hands = Math.round(s.hands);
@@ -577,14 +584,15 @@ function toLeak(s: Slice, overall: number, answers: readonly Answer[]): Leak {
     severity: severityOf(severityScoreValue),
     severityScore: Math.round(severityScoreValue * 100) / 100,
     direction,
-    title: sliceLabel(s.filter),
-    sentence: `${capitalize(leakClause(s.filter, mixedDirections(s.directions) ? undefined : direction))} — ${correctCount} of ${hands} correct.`,
+    ...(mixed ? { mixed } : {}),
+    title: dims(s.filter).length ? sliceLabel(s.filter) : 'Across the board',
+    sentence: `${capitalize(leakClause(s.filter, mixed ? undefined : direction))}${dims(s.filter).length ? '' : ' across the board'} — ${correctCount} of ${hands} correct.`,
     hands: r1(s.hands),
     accuracy: r1(s.accuracy),
     gap: r1(gap),
     correctCount,
     examples,
-    drill: drillForSlice(s.filter),
+    drill: drillForSlice(s.filter, scope),
     lessonId: lessonType ? SPOT_TYPE_LESSON[lessonType] : DEFAULT_LESSON,
   };
 }
@@ -603,7 +611,7 @@ const related = (a: SliceFilter, b: SliceFilter) => filterContains(a, b) || filt
 
 function pickStrengths(slices: readonly Slice[], overall: number, leaks: readonly Leak[]): Strength[] {
   const eligible = slices
-    .filter((s) => s.hands >= MIN_GROUP_HANDS - 1e-9 && s.accuracy >= STRENGTH_MIN_ACCURACY && s.accuracy >= overall && dims(s.filter).length <= 2)
+    .filter((s) => s.hands >= MIN_GROUP_HANDS - 1e-9 && s.accuracy >= STRENGTH_MIN_ACCURACY && s.accuracy >= overall && dims(s.filter).length <= 2 && s.filter.inPosition === undefined)
     .sort((a, b) => dims(a.filter).length - dims(b.filter).length || b.accuracy - a.accuracy || b.hands - a.hands || a.shape - b.shape);
   const out: Strength[] = [];
   const chosen: Slice[] = [];
@@ -673,9 +681,15 @@ export function analyzeLeaks({ run, history, now, id, previous = [] }: AnalyzeIn
         .filter((s) => isLeakSlice(s, overall))
         .sort((a, b) => severityScore(overall - b.accuracy, b.cost, b.hands) - severityScore(overall - a.accuracy, a.cost, a.hands) || a.shape - b.shape || a.key.localeCompare(b.key));
   const leaks = dedupe(flagged, answers)
-    .map((s) => toLeak(s, overall, answers))
+    .map((s) => toLeak(s, overall, answers, run.scope))
     .sort((a, b) => b.severityScore - a.severityScore)
     .slice(0, MAX_LEAKS);
+  const global = notEnoughData ? undefined : overallLeak(answers, score, leaks, run.scope);
+  if (global) {
+    leaks.push(global);
+    leaks.sort((a, b) => b.severityScore - a.severityScore);
+    if (leaks.length > MAX_LEAKS) leaks.length = MAX_LEAKS;
+  }
   const strengths = notEnoughData ? [] : pickStrengths(slices, overall, leaks);
 
   // Stored slices: every single-dimension slice, this report's leaks, earlier reports' leaks, and
@@ -712,6 +726,31 @@ export function analyzeLeaks({ run, history, now, id, previous = [] }: AnalyzeIn
   };
 }
 
+/**
+ * The overall leak (see GLOBAL_LEAK_* in config.ts): a poor checkup whose misses mostly go one way.
+ * Uses the checkup's own score (not the training-weighted overall), so a bad test can't hide.
+ */
+function overallLeak(answers: readonly Answer[], score: number, leaks: readonly Leak[], scope: CheckupScope): Leak | undefined {
+  if (score >= GLOBAL_LEAK_MAX_ACCURACY) return undefined;
+  const all: Slice = { key: '', filter: {}, hands: 0, checkupHands: 0, trainingHands: 0, score: 0, accuracy: 0, directions: emptyDirections(), cost: 0, shape: -1, members: [], miss: 0 };
+  answers.forEach((a, i) => {
+    all.hands += a.weight;
+    if (a.source === 'checkup') all.checkupHands++;
+    else all.trainingHands++;
+    all.score += a.weight * a.credit;
+    if (a.direction) all.directions[a.direction] += a.weight * (1 - a.credit);
+    all.cost += a.weight * a.cost;
+    all.members.push(i);
+  });
+  all.accuracy = all.hands > 0 ? (all.score / all.hands) * 100 : 0;
+  all.miss = all.hands - all.score;
+  const total = DIRECTIONS.reduce((sum, d) => sum + all.directions[d], 0);
+  const direction = dominantDirection(all.directions);
+  if (total <= 0 || all.directions[direction] < GLOBAL_LEAK_DIRECTION_SHARE * total) return undefined;
+  if (leaks.some((l) => !l.mixed && l.direction === direction)) return undefined;
+  return toLeak(all, all.accuracy, answers, scope, STRENGTH_MIN_ACCURACY - all.accuracy);
+}
+
 // ───────────────────────────── Comparing reports ─────────────────────────────
 
 /** Slices present in both reports with enough hands, biggest change first (spot types first). */
@@ -726,6 +765,9 @@ export function compareReports(prev: LeakReport, curr: LeakReport): ReportCompar
       const before = Math.round(a.accuracy);
       const after = Math.round(b.accuracy);
       const label = dim === 'spotType' ? SPOT_TYPE_LABELS[a.filter.spotType!] : a.filter.hero!;
+      // "BB" and "BB Defense" are the same answers in a core checkup: skip a hero row that matches a spot-type row.
+      const same = (x: SliceStat, y: SliceStat) => Math.abs(x.hands - y.hands) < 1e-6 && Math.abs(x.score - y.score) < 1e-6;
+      if (dim === 'hero' && out.some((o) => o.order === 0 && same(prev.slices.find((p) => p.key === o.key)!, a) && same(curr.slices.find((c) => c.key === o.key)!, b))) continue;
       out.push({ key: a.key, label, before, after, delta: after - before, order });
     }
   }
@@ -741,11 +783,15 @@ export function compareReports(prev: LeakReport, curr: LeakReport): ReportCompar
  * broader) slice — a leak that was only re-labelled by de-duplication isn't "fixed".
  */
 export function fixedLeaks(prev: LeakReport, curr: LeakReport): string[] {
+  // A Quick (low-reliability) checkup can't certify a fix (see FIX_* in config.ts).
+  if (curr.reliability === 'low') return [];
   return prev.leaks
     .filter((leak) => {
+      if (leak.id === '') return curr.score >= GLOBAL_LEAK_MAX_ACCURACY && curr.score >= prev.score + FIX_MIN_IMPROVEMENT_PP && !curr.leaks.some((l) => l.id === '');
       if (curr.leaks.some((l) => l.id === leak.id || related(l.filter, leak.filter))) return false;
       const s = curr.slices.find((x) => x.key === leak.id);
-      if (!s || s.hands < MIN_GROUP_HANDS) return false;
+      if (!s || s.hands < MIN_GROUP_HANDS || s.checkupHands < FIX_MIN_CHECKUP_HANDS) return false;
+      if (s.accuracy < leak.accuracy + FIX_MIN_IMPROVEMENT_PP) return false;
       return !isLeakSlice(s, curr.overallAccuracy);
     })
     .map((l) => l.id);

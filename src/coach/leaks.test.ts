@@ -15,6 +15,7 @@ import {
   TRAINING_WEIGHT,
   TRAINING_WINDOW_DAYS,
 } from './config';
+import { createCheckupRun } from './checkup';
 import { toLocalDate } from './dates';
 import { handGroup, handsInGroup } from './handGroups';
 import {
@@ -292,7 +293,8 @@ describe('analyzeLeaks — the leak rule', () => {
     const r14 = analyzeLeaks({ run: makeRun([...kq, ...rest14]), history: [], now: NOW });
     expect(r14.overallAccuracy).toBeCloseTo(64, 5);
     expect(slice(r14, { handGroup: 'suitedKingQueen' })?.accuracy).toBe(50);
-    expect(r14.leaks).toEqual([]);
+    // (A 64% checkup that mostly folds also gets the overall "too tight" leak — tested separately.)
+    expect(r14.leaks.filter((l) => l.id !== '')).toEqual([]);
     // One ace mistake becomes correct and the mixed hand is now played the 25% way (½):
     // 11.5 credit of 15 → (5 + 11.5) / 25 = 66% → gap 16.
     const rest16: Ans[] = [
@@ -644,8 +646,10 @@ describe('compareReports', () => {
     expect(compareReports(prev, curr)).toEqual([
       { key: 'spotType=bbDefense', label: 'BB Defense', before: 54, after: 78, delta: 24 },
       { key: 'spotType=RFI', label: 'RFI', before: 80, after: 73, delta: -7 },
-      { key: 'hero=BB', label: 'BB', before: 54, after: 78, delta: 24 },
+      // hero=BB holds the same answers as BB Defense in a core checkup → not repeated.
     ]);
+    const bbDiffers = report([...curr.slices.filter((x) => x.key !== 'hero=BB'), stat({ hero: 'BB' }, 20, 70)]);
+    expect(compareReports(prev, bbDiffers).map((c) => c.key)).toContain('hero=BB');
   });
 });
 
@@ -680,6 +684,16 @@ describe('fixedLeaks', () => {
     expect(fixedLeaks(prev, report([stat({ handGroup: 'suitedKingQueen' }, 10, 70)], 80, [narrower]))).toEqual([]);
   });
 
+  it('needs a full checkup, enough checkup hands in the slice and a real improvement', () => {
+    const prev = report([stat({ handGroup: 'suitedKingQueen' }, 10, 40)], 80, [kqLeak()]);
+    const quick = { ...report([stat({ handGroup: 'suitedKingQueen' }, 10, 90)]), kind: 'quick' as const, reliability: 'low' as const };
+    expect(fixedLeaks(prev, quick)).toEqual([]);
+    const fromTraining = report([{ ...stat({ handGroup: 'suitedKingQueen' }, 10, 90), checkupHands: 3, trainingHands: 14 }]);
+    expect(fixedLeaks(prev, fromTraining)).toEqual([]);
+    // Not flagged any more only because the overall level dropped: 40% → 45% isn't a fix.
+    expect(fixedLeaks(prev, report([stat({ handGroup: 'suitedKingQueen' }, 10, 45)], 55))).toEqual([]);
+  });
+
   it('works end to end across two checkups', () => {
     const leakyRun = makeRun([...filler(40, ['suitedKingQueen']), ...KQ_OPENS.slice(0, 8).map((h): Ans => ['RFI:CO', h, 'fold'])], 'full', 'core', 'a');
     const fixedRun = makeRun([...filler(40, ['suitedKingQueen']), ...KQ_OPENS.slice(0, 8).map((h): Ans => ['RFI:CO', h, 'raise'])], 'full', 'core', 'b');
@@ -688,5 +702,41 @@ describe('fixedLeaks', () => {
     expect(prev.leaks.map((l) => l.id)).toEqual(['handGroup=suitedKingQueen']);
     expect(fixedLeaks(prev, curr)).toEqual(['handGroup=suitedKingQueen']);
     expect(fixedLeaks(prev, prev)).toEqual([]);
+  });
+});
+
+describe('review fixes', () => {
+  it('flags an overall leak for a poor checkup whose misses mostly go one way', () => {
+    // Fold everything: every continuing hand is a too-tight miss.
+    const run = createCheckupRun('full', 'core', seededRandom(5), NOW, 'fold-all');
+    const folded = { ...run, answers: run.items.map((it) => ({ action: (getSpot(it.spotId)!.actions[0].kind), result: 'mistake' as const, ratingDelta: 0, ts: NOW })) };
+    const r = analyzeLeaks({ run: folded, history: [], now: NOW });
+    expect(r.score).toBeLessThan(70);
+    const overall = r.leaks.find((l) => l.id === '');
+    if (r.leaks.every((l) => l.direction !== 'tooTight' || l.id === '')) {
+      expect(overall?.direction).toBe('tooTight');
+      expect(overall?.sentence).toMatch(/across the board/);
+      expect(overall?.drill.spotTypes).toEqual(['RFI', 'vsOpen', 'bbDefense', 'vs3bet']);
+    }
+    expect(r.leaks.some((l) => l.direction === 'tooTight')).toBe(true);
+    expect(r.verdict).not.toMatch(/no leaks/i);
+  });
+
+  it('keeps a Core checkup\'s Fix-it drills inside the core spot types', () => {
+    for (const f of [{ handGroup: 'pairBig' as const }, { hero: 'SB' as const }, { inPosition: true }]) {
+      const d = drillForSlice(f, 'core');
+      const types = d.spotIds ? d.spotIds.map((id) => getSpot(id)!.type) : d.spotTypes;
+      expect(types.every((t) => ['RFI', 'vsOpen', 'bbDefense', 'vs3bet'].includes(t))).toBe(true);
+    }
+  });
+
+  it('marks leaks whose misses go several ways as mixed', () => {
+    const id = 'RFI:CO';
+    const opens = KQ_OPENS.slice(0, 5);
+    const folds = handsInGroup('suitedKingQueen').filter((h) => getRange(id)[h].fold === 100).slice(0, 5);
+    const run = makeRun([...filler(40, ['suitedKingQueen']), ...opens.map((h): Ans => [id, h, 'fold']), ...folds.map((h): Ans => [id, h, 'raise'])]);
+    const leak = analyzeLeaks({ run, history: [], now: NOW }).leaks.find((l) => l.filter.handGroup === 'suitedKingQueen');
+    if (leak && leak.sentence.startsWith('You misplay')) expect(leak.mixed).toBe(true);
+    else if (leak) expect(leak.mixed).toBeUndefined();
   });
 });

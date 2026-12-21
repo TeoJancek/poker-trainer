@@ -105,7 +105,10 @@ export interface LeakExample {
 }
 
 export interface Leak {
-  /** = the slice key (stable across reports, so leaks can be compared/“fixed”). */
+  /**
+   * = the slice key (stable across reports, so leaks can be compared/“fixed”).
+   * An empty filter ({}, key "") is an overall leak: one direction across the board.
+   */
   id: string;
   filter: SliceFilter;
   severity: Severity;
@@ -113,6 +116,8 @@ export interface Leak {
   severityScore: number;
   /** The dominant direction of the misses in this slice. */
   direction: Direction;
+  /** True when no direction holds most of the misses (the sentence then says "You misplay …"). */
+  mixed?: boolean;
   /** Short heading, e.g. "Suited kings · BB defense vs late opens". */
   title: string;
   /** Plain English, e.g. "You fold suited kings in the BB vs late-position opens too often — 3 of 9 correct." */

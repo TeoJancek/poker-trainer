@@ -45,6 +45,9 @@ export function addMistake(deck: ReviewDeck, spotId: string, hand: HandClass, to
 export function applyReview(deck: ReviewDeck, cardId: string, passed: boolean, today: LocalDate, now: number): ReviewDeck {
   const card = deck.cards[cardId];
   if (!card) return deck;
+  // A card that isn't due (e.g. already passed today in Review, then dealt again by the Daily
+  // Drill) doesn't move up twice: a pass is only noted. A miss still sends it back to day 1.
+  if (passed && card.due > today) return { ...deck, cards: { ...deck.cards, [cardId]: { ...card, reviews: card.reviews + 1, lastReviewedAt: now } } };
   if (passed && card.step >= LAST_STEP) {
     const { [cardId]: _retired, ...cards } = deck.cards;
     return { cards, retired: deck.retired + 1 };
