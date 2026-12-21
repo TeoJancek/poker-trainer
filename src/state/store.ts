@@ -2,6 +2,7 @@
  * Tiny global store backed by localStorage. React components subscribe via useAppData().
  */
 import { useSyncExternalStore } from 'react';
+import { recordQuiz } from '../learn/progress';
 import type { HistoryRecord } from '../poker/history';
 import { bestStreak as computeBestStreak, currentStreak } from '../poker/stats';
 import { MAX_HISTORY, defaultData, loadFromStorage, saveToStorage } from './persistence';
@@ -49,7 +50,12 @@ export function recordAnswer(record: HistoryRecord): void {
   });
 }
 
-/** Clears history and rating but keeps settings. */
+/** Save a finished lesson quiz (best score is kept). */
+export function recordLessonQuiz(lessonId: string, score: number): void {
+  setState({ ...state, lessons: recordQuiz(state.lessons, lessonId, score) });
+}
+
+/** Clears history, rating and lesson progress but keeps settings. */
 export function resetProgress(): void {
   setState({ ...defaultData(), settings: state.settings });
 }

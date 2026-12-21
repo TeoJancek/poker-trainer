@@ -3,14 +3,14 @@
  */
 import { useSyncExternalStore } from 'react';
 
-export type RoutePath = '/' | '/train' | '/ranges' | '/stats' | '/settings';
+export type RoutePath = '/' | '/train' | '/learn' | '/glossary' | '/ranges' | '/stats' | '/settings';
 
 export interface Route {
   path: RoutePath;
   params: URLSearchParams;
 }
 
-const PATHS: RoutePath[] = ['/', '/train', '/ranges', '/stats', '/settings'];
+const PATHS: RoutePath[] = ['/', '/train', '/learn', '/glossary', '/ranges', '/stats', '/settings'];
 
 function readHash(): string {
   return window.location.hash.replace(/^#/, '') || '/';

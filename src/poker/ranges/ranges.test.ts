@@ -2,13 +2,14 @@
  * Validation of RANGE_DATA. If you edit rangeData.ts, run `npm test` to check your changes.
  */
 import { describe, expect, it } from 'vitest';
-import { ALL_HANDS, combos } from '../cards';
-import { ACTION_KINDS, SPOTS, spotId, type Spot } from '../spots';
+import { ALL_HANDS, combos, parseHandClass, rankIndex } from '../cards';
+import { ACTION_KINDS, SPOTS, entryRangeSpotId, getSpot, spotId, type Spot } from '../spots';
 import type { Position } from '../positions';
-import { getRange, rangeWidth } from './index';
+import { getRange, rangeSummary, rangeWidth } from './index';
 import { RANGE_DATA } from './rangeData';
 
-const width = (type: Spot['type'], hero: Position, villain?: Position) => rangeWidth(spotId(type, hero, villain));
+const width = (type: Spot['type'], hero: Position, ...others: Position[]) => rangeWidth(spotId(type, hero, ...others));
+const ofType = (type: Spot['type']) => SPOTS.filter((s) => s.type === type);
 
 describe('range data', () => {
   it('has data for every spot and no unknown spot ids', () => {
@@ -31,10 +32,11 @@ describe('range data', () => {
     }
   });
 
-  it('never folds AA and always folds 72o', () => {
+  it('never folds AA and never plays 72o', () => {
     for (const spot of SPOTS) {
-      expect(getRange(spot.id)['AA'].fold, spot.id).toBe(0);
-      expect(getRange(spot.id)['72o'].fold, spot.id).toBe(100);
+      const range = getRange(spot.id);
+      expect(range['AA'].fold, spot.id).toBe(0);
+      expect(range['72o'].fold + range['72o'].check, spot.id).toBe(100);
     }
   });
 
@@ -65,12 +67,12 @@ describe('range data', () => {
     }
   });
 
-  it('only continues vs a 3-bet with hands that were opened', () => {
-    for (const spot of SPOTS.filter((s) => s.type === 'vs3bet')) {
-      const open = getRange(spotId('RFI', spot.hero));
+  it('only continues vs a 3-bet / 4-bet with hands that got there (opened / 3-bet)', () => {
+    for (const spot of SPOTS.filter((s) => s.type === 'vs3bet' || s.type === 'vs4bet')) {
+      const entry = getRange(entryRangeSpotId(spot)!);
       const range = getRange(spot.id);
       for (const hand of ALL_HANDS) {
-        if (range[hand].fold < 100) expect(open[hand].raise, `${spot.id} ${hand}`).toBeGreaterThan(0);
+        if (range[hand].fold < 100) expect(entry[hand].raise, `${spot.id} ${hand}`).toBeGreaterThan(0);
       }
     }
   });
@@ -98,6 +100,63 @@ describe('range data', () => {
       const d = defend(spot.hero, spot.villain!);
       expect(d, spot.id).toBeGreaterThan(0.25);
       expect(d, spot.id).toBeLessThan(0.65);
+    }
+  });
+
+  // ───────────── v2 spot types ─────────────
+  it('iso-raises roughly your opening range vs one limper (HJ/CO/BTN)', () => {
+    for (const spot of ofType('vsLimp').filter((s) => s.others.length === 1 && s.hero !== 'SB')) {
+      const ratio = rangeSummary(spot.id).raise / width('RFI', spot.hero);
+      expect(ratio, spot.id).toBeGreaterThan(0.6);
+      expect(ratio, spot.id).toBeLessThan(1.3);
+    }
+  });
+
+  it('iso-raises tighter vs two limpers than vs one', () => {
+    expect(rangeSummary('vsLimp:CO:UTG+HJ').raise).toBeLessThan(rangeSummary('vsLimp:CO:UTG').raise);
+    expect(rangeSummary('vsLimp:BTN:UTG+HJ').raise).toBeLessThan(rangeSummary('vsLimp:BTN:UTG').raise);
+    expect(rangeSummary('vsLimp:SB:UTG+BTN').raise).toBeLessThan(rangeSummary('vsLimp:SB:UTG').raise);
+  });
+
+  it('only overlimps small pairs and suited aces / connectors', () => {
+    for (const spot of ofType('vsLimp')) {
+      const range = getRange(spot.id);
+      for (const hand of ALL_HANDS) {
+        if (range[hand].call === 0) continue;
+        const { high, low, pair, suited } = parseHandClass(hand);
+        const ok = pair ? rankIndex(high) >= rankIndex('8') : suited && (high === 'A' || rankIndex(low) - rankIndex(high) <= 2);
+        expect(ok, `${spot.id} overlimps ${hand}`).toBe(true);
+      }
+    }
+  });
+
+  it('never folds in the BB vs limpers, and raises less vs more limpers', () => {
+    for (const spot of ofType('bbVsLimp')) {
+      for (const hand of ALL_HANDS) expect(getRange(spot.id)[hand].fold, `${spot.id} ${hand}`).toBe(0);
+    }
+    expect(width('bbVsLimp', 'BB', 'UTG', 'BTN')).toBeLessThan(width('bbVsLimp', 'BB', 'UTG'));
+    expect(width('bbVsLimp', 'BB', 'UTG')).toBeLessThan(width('bbVsLimp', 'BB', 'BTN'));
+  });
+
+  it('continues tighter vs an open + a caller than vs the open alone', () => {
+    for (const spot of ofType('squeeze')) {
+      const [opener] = spot.others;
+      const single = spot.hero === 'BB' ? spotId('bbDefense', 'BB', opener) : spotId('vsOpen', spot.hero, opener);
+      if (!getSpot(single)) continue;
+      expect(rangeWidth(spot.id), spot.id).toBeLessThan(rangeWidth(single));
+    }
+  });
+
+  it('jams KK+ vs a 4-bet', () => {
+    for (const spot of ofType('vs4bet')) {
+      for (const hand of ['AA', 'KK', 'AKs']) expect(getRange(spot.id)[hand].allin, `${spot.id} ${hand}`).toBe(100);
+    }
+  });
+
+  it('cold 4-bets only a tiny, strong range', () => {
+    for (const spot of ofType('cold4bet')) {
+      expect(rangeWidth(spot.id), spot.id).toBeLessThan(4);
+      expect(getRange(spot.id)['KK'].raise, spot.id).toBe(100);
     }
   });
 });

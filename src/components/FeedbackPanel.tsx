@@ -1,6 +1,6 @@
 import type { HandClass } from '../poker/cards';
 import type { Result } from '../poker/grading';
-import { explain, handName } from '../poker/explain';
+import { explain, explainSimple, handName } from '../poker/explain';
 import { getRange, type ActionFrequencies } from '../poker/ranges';
 import type { ActionKind, Spot } from '../poker/spots';
 import { href } from '../router';
@@ -38,7 +38,7 @@ export function RatingDelta({ delta }: { delta: number }) {
   );
 }
 
-export function FeedbackPanel({ spot, hand, answer }: { spot: Spot; hand: HandClass; answer: AnswerInfo }) {
+export function FeedbackPanel({ spot, hand, answer, simple }: { spot: Spot; hand: HandClass; answer: AnswerInfo; simple?: boolean }) {
   const chosen = spot.actions.find((a) => a.kind === answer.action);
   return (
     <div className="animate-slide-up space-y-4 rounded-3xl border border-line bg-surface p-4 sm:p-5">
@@ -59,7 +59,7 @@ export function FeedbackPanel({ spot, hand, answer }: { spot: Spot; hand: HandCl
         <FrequencyBar spot={spot} freqs={answer.freqs} />
       </div>
 
-      <p className="text-[15px] leading-relaxed text-ink/90">{explain(spot, hand, answer.freqs)}</p>
+      <p className="text-[15px] leading-relaxed text-ink/90">{(simple ? explainSimple : explain)(spot, hand, answer.freqs)}</p>
 
       <div>
         <div className="mb-2 flex items-center justify-between">

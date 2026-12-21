@@ -8,9 +8,13 @@
  * └──────────────────────────────────────────────────────────────────────────┘
  *
  * Format: one entry per spot id → a notation string for each non-fold action.
- *   raise = open (RFI), 3-bet (vs open / BB defense) or 4-bet (vs 3-bet)
- *   call  = flat call
- *   fold  = whatever is left (100 − raise − call)
+ *   raise = the aggressive action of the spot: open (RFI), 3-bet (vs open / BB defense),
+ *           4-bet (vs 3-bet), iso-raise (vs limpers), raise (BB vs limpers),
+ *           squeeze, cold 4-bet
+ *   call  = flat call / overlimp
+ *   allin = 5-bet all-in (vs 4-bet)
+ *   fold  = whatever is left (100 − raise − call − allin).
+ *           In BB vs limpers the leftover is CHECK instead of fold.
  *
  * Notation (comma separated, ":NN" = frequency in %, default 100):
  *   AA  77+  99-66  AKs  ATs+  A5s-A2s  KJo+  A5s:50
@@ -21,6 +25,12 @@
  *   vsOpen:<hero>:<opener>       e.g. vsOpen:BTN:CO
  *   bbDefense:BB:<opener>        e.g. bbDefense:BB:BTN
  *   vs3bet:<hero>:<3-bettor>     e.g. vs3bet:UTG:BB   (hero opened)
+ *   vsLimp:<hero>:<limper>[+<limper>]          e.g. vsLimp:BTN:UTG+HJ
+ *   bbVsLimp:BB:<limper>[+<limper>]            e.g. bbVsLimp:BB:SB
+ *   squeeze:<hero>:<opener>+<caller>           e.g. squeeze:BTN:HJ+CO
+ *   vs4bet:<hero>:<4-bettor>     e.g. vs4bet:BTN:CO   (hero 3-bet, the opener 4-bet)
+ *   cold4bet:<hero>:<opener>+<3-bettor>        e.g. cold4bet:BTN:HJ+CO
+ * The list of scenarios lives in spots.ts (LIMP_SPOTS, SQUEEZE_SPOTS, …).
  *
  * `npm test` checks that every spot exists, every hand sums to 100% and the
  * ranges are sane (UTG tighter than BTN, etc.).
@@ -171,5 +181,154 @@ export const RANGE_DATA: Record<string, RangeSource> = {
   'vs3bet:SB:BB': {
     raise: 'JJ+, TT:50, AKs, AQs, AJs:50, AKo, AQo, A5s, A4s:75, A3s:50, A2s:25, K9s:25, K8s:25, Q9s:25, J9s:25, KJo:25, KTo:25',
     call: 'TT:50, 99-22, AJs:50, ATs-A6s, A4s:25, A3s:50, A2s:75, KQs, KJs, KTs, K9s:75, K8s:50, K7s:25, QJs, QTs, Q9s:75, Q8s:25, JTs, J9s:75, J8s:25, T9s, T8s:75, 98s, 97s:50, 87s, 86s:25, 76s, 65s:75, 54s:50, AJo, ATo, A9o:50, KQo, KJo:75, KTo:50, QJo:75, QTo:25, JTo:50',
+  },
+
+  // ───────────────────────────── v2: vs limpers ─────────────────────────────
+  // APPROXIMATIONS. Iso-raise ≈ your opening range (a bit tighter vs 2 limpers);
+  // overlimp ("call") only with small pairs and suited aces/connectors that like multiway pots.
+  'vsLimp:HJ:UTG': {
+    raise: '55+, 44:50, A2s+, K8s+, Q9s+, J9s+, T9s, 98s:50, ATo+, KJo+, KTo:50, QJo:50',
+    call: '44:50, 33:50, 22:50, 87s:25, 76s:25, 65s:25',
+  },
+  'vsLimp:CO:UTG': {
+    raise: '44+, 33:50, A2s+, K7s+, K6s:50, Q9s+, Q8s:50, J9s+, T9s, T8s:50, 98s, 87s:50, A9o+, KTo+, QTo+, JTo:50',
+    call: '33:50, 22, 87s:50, 76s, 65s, 54s:50, 97s:25',
+  },
+  'vsLimp:BTN:UTG': {
+    raise: '22+, A2s+, K2s+, Q6s+, J7s+, T7s+, 97s+, 87s, 76s, 65s:50, A4o+, K9o+, Q9o+, J9o+, T9o',
+    call: '65s:50, 54s:50, 86s:25, 75s:25, 64s:25',
+  },
+  'vsLimp:BTN:CO': {
+    raise: '22+, A2s+, K2s+, Q4s+, J6s+, T6s+, 96s+, 86s+, 75s+, 65s, 54s:50, A2o+, K8o+, Q9o+, J9o+, T9o, 98o:50',
+    call: '54s:50, 64s:50, 53s:50, 43s:25',
+  },
+  'vsLimp:SB:UTG': {
+    raise: '66+, 55:50, A8s+, A5s, A4s:50, KTs+, QTs+, JTs, AJo+, KQo',
+    call: '55:50, 44-22, A7s-A6s, A4s:50, A3s, A2s, J9s:50, T9s, 98s, 87s, 76s, 65s, 54s:50',
+  },
+  'vsLimp:SB:BTN': {
+    raise: '55+, A7s+, A5s, A4s:50, K9s+, QTs+, JTs, ATo+, KJo+, QJo:50',
+    call: '44-22, A6s, A4s:50, A3s, A2s, J9s:50, T9s, T8s:50, 98s, 97s:50, 87s, 76s, 65s, 54s',
+  },
+  'vsLimp:CO:UTG+HJ': {
+    raise: '66+, AJs+, ATs:75, A5s:50, KQs, KJs:75, AQo+, AJo:50, KQo:50',
+    call: '55-22, A9s-A6s:50, A5s:50, A4s-A2s:75, JTs, T9s, 98s, 87s, 76s, 65s:50',
+  },
+  'vsLimp:BTN:UTG+HJ': {
+    raise: '55+, ATs+, A5s:50, KJs+, QJs:50, AJo+, KQo',
+    call: '44-22, A9s-A2s, A5s:50, QJs:50, JTs, T9s, 98s, 87s, 76s, 65s, 54s:50',
+  },
+  'vsLimp:BTN:HJ+CO': {
+    raise: '55+, A9s+, A5s:50, KTs+, QTs+, JTs:50, ATo+, KJo+',
+    call: '44-22, A8s-A6s, A5s:50, A4s-A2s, JTs:50, T9s, 98s, 87s, 76s, 65s, 54s',
+  },
+  'vsLimp:SB:UTG+BTN': {
+    raise: '77+, AJs+, A5s:25, KQs, AQo+',
+    call: '66-22, ATs-A6s, A5s:75, A4s-A2s, QJs, JTs, T9s, 98s, 87s, 76s, 65s, 54s',
+  },
+
+  // ───────────────────────────── v2: BB vs limpers ──────────────────────────
+  // APPROXIMATIONS. "raise" = raise for value (+ a few bluffs); everything else CHECKS.
+  'bbVsLimp:BB:UTG': {
+    raise: 'TT+, 99:50, AQs+, AJs:50, AKo, AQo:50, KQs:50, A5s:25',
+  },
+  'bbVsLimp:BB:CO': {
+    raise: '99+, 88:50, AJs+, ATs:50, AQo+, AJo:50, KQs, KJs:50, KQo:50, A5s:50, A4s:25, 76s:25, 65s:25',
+  },
+  'bbVsLimp:BB:BTN': {
+    raise: '88+, 77:50, ATs+, A9s:50, AJo+, ATo:50, KJs+, KTs:50, QJs:50, KQo, KJo:50, A5s:50, A4s:50, 87s:25, 76s:25, 65s:25',
+  },
+  'bbVsLimp:BB:SB': {
+    raise: '77+, 66:50, A8s+, A5s-A2s:50, A9o+, A8o:50, K9s+, KTo+, Q9s+, QJo, J9s+, T9s, 98s:50, 87s:50, 76s:50, K5s:25, Q6s:25, J7s:25, T7s:25, 96s:25, 85s:25',
+  },
+  'bbVsLimp:BB:UTG+BTN': {
+    raise: 'JJ+, TT:50, AQs+, AKo, AQo:50',
+  },
+  'bbVsLimp:BB:CO+SB': {
+    raise: 'TT+, 99:50, AJs+, AQo+, KQs:50, A5s:25',
+  },
+
+  // ───────────────────────────── v2: squeeze ────────────────────────────────
+  // APPROXIMATIONS. Tighter than vs a single open (two players can have a hand), polar-ish.
+  'squeeze:CO:UTG+HJ': {
+    raise: 'QQ+, JJ:25, AKs, AKo:75, A5s:50, A4s:25',
+    call: 'JJ:75, TT, 99:50, 88:25, 77:25, AQs:50, AJs:50, KQs:50, QJs:25, JTs:50, T9s:25',
+  },
+  'squeeze:BTN:UTG+CO': {
+    raise: 'QQ+, JJ:50, AKs, AKo, AQs:50, A5s:50, A4s:50, KQs:25',
+    call: 'JJ:50, TT-77, 66:50, 55:50, AQs:50, AJs, ATs:50, KQs:75, KJs:50, QJs:75, JTs, T9s:75, 98s:50, 87s:50, 76s:50',
+  },
+  'squeeze:BTN:HJ+CO': {
+    raise: 'JJ+, TT:50, AKs, AQs, AJs:50, AKo, AQo:50, A5s, A4s:50, KQs:50, KJs:25, 76s:25, 65s:25',
+    call: 'TT:50, 99-55, 44:50, 33:50, AJs:50, ATs, A9s:50, KQs:50, KJs:75, KTs:50, QJs, QTs:50, JTs, T9s, 98s:75, 87s:75, 76s:50, 65s:50, AQo:25',
+  },
+  'squeeze:SB:HJ+BTN': {
+    raise: 'JJ+, TT:50, AKs, AQs, AJs:50, AKo, AQo:50, A5s:75, A4s:50, KQs:50',
+    call: 'TT:25, 99:25, 88:25, 77:25, AJs:25, KQs:25, T9s:25',
+  },
+  'squeeze:SB:CO+BTN': {
+    raise: 'TT+, 99:50, AKs, AQs, AJs, ATs:50, AKo, AQo, AJo:25, A5s, A4s:75, A3s:50, KQs, KJs:50, QJs:25, 98s:25, 87s:25',
+    call: '99:25, 88:50, 77:50, 66:25, ATs:25, KJs:25, JTs:50, T9s:50, 98s:25',
+  },
+  'squeeze:BB:CO+BTN': {
+    raise: 'TT+, AKs, AQs, AJs:50, AKo, AQo:50, A5s, A4s:50, KQs:50, K9s:25, 76s:25, 65s:25',
+    call: '99-22, AJs:50, ATs-A6s, A4s:50, A3s, A2s, KQs:50, KJs, KTs, K9s:75, QJs, QTs, Q9s:50, JTs, J9s, T9s, T8s:50, 98s, 97s:50, 87s, 86s:25, 76s:75, 65s:75, 54s:75, AQo:50, AJo, ATo:50, KQo, KJo:50, QJo:50',
+  },
+  'squeeze:BB:BTN+SB': {
+    raise: 'TT+, 99:50, AJs+, ATs:50, AKo, AQo, AJo:25, A5s, A4s:75, A3s:50, KQs, KJs:50, K9s:25, Q9s:25, 87s:25, 76s:25',
+    call: '99:50, 88-22, ATs:50, A9s-A6s, A4s:25, A3s:50, A2s, KJs:50, KTs, K9s:75, K8s:50, QJs, QTs, Q9s:75, JTs, J9s, T9s, T8s, 98s, 97s, 87s:75, 86s:50, 76s:75, 75s:50, 65s, 54s, AJo:75, ATo, A9o:50, KQo, KJo, KTo:50, QJo, QTo:50, JTo:50',
+  },
+
+  // ───────────────────────────── v2: facing a 4-bet (hero 3-bet) ────────────
+  // APPROXIMATIONS. At 100bb you mostly jam or fold; flat only hands that play well.
+  // Only hands in hero's 3-bet range (vsOpen / bbDefense "raise") may continue.
+  'vs4bet:CO:HJ': {
+    allin: 'KK+, AKs, AKo:50, QQ:25',
+    call: 'QQ:75, JJ:75, TT:25, AQs:50, AKo:50, KQs:25',
+  },
+  'vs4bet:BTN:HJ': {
+    allin: 'KK+, AKs, AKo:50, QQ:25',
+    call: 'QQ:75, JJ, AQs, AKo:50, KQs:50, A5s:25',
+  },
+  'vs4bet:BTN:CO': {
+    allin: 'KK+, QQ:50, AKs, AKo:75, A5s:25',
+    call: 'QQ:50, JJ, TT:75, AQs:75, AKo:25, KQs:50, AJs:25',
+  },
+  'vs4bet:SB:CO': {
+    allin: 'KK+, QQ:75, AKs, AKo, A5s:25',
+    call: 'QQ:25, JJ:75, TT:50, AQs:50, KQs:25, AJs:25',
+  },
+  'vs4bet:SB:BTN': {
+    allin: 'QQ+, JJ:50, AKs, AKo, AQs:50, A5s:25, A4s:25',
+    call: 'JJ:50, TT:75, 99:25, AQs:50, AJs:25, KQs:50, QJs:25, JTs:25',
+  },
+  'vs4bet:BB:BTN': {
+    allin: 'QQ+, JJ:50, AKs, AKo, A5s:25',
+    call: 'JJ:50, TT:75, 99:25, AQs, AJs:50, KQs:50, AQo:25',
+  },
+  'vs4bet:BB:SB': {
+    allin: 'QQ+, JJ:50, AKs, AKo, A5s:25',
+    call: 'JJ:50, TT, 99:50, AQs, AJs:75, ATs:25, KQs:75, KJs:25, AQo:50, AJo:25, 86s:25',
+  },
+
+  // ───────────────────────────── v2: cold 4-bet ─────────────────────────────
+  // APPROXIMATIONS. Kept simple: cold 4-bet or fold (no flats). Very tight + a few A5s/A4s bluffs.
+  'cold4bet:CO:UTG+HJ': {
+    raise: 'KK+, AKs, QQ:25, AKo:50, A5s:25',
+  },
+  'cold4bet:BTN:UTG+CO': {
+    raise: 'KK+, AKs, AKo:50, QQ:25, A5s:25',
+  },
+  'cold4bet:BTN:HJ+CO': {
+    raise: 'QQ+, AKs, AKo:75, JJ:25, A5s:50, A4s:25',
+  },
+  'cold4bet:SB:CO+BTN': {
+    raise: 'QQ+, JJ:50, AKs, AKo, AQs:50, A5s:50, A4s:50',
+  },
+  'cold4bet:BB:CO+BTN': {
+    raise: 'QQ+, JJ:50, AKs, AKo, AQs:50, A5s:50, A4s:25',
+  },
+  'cold4bet:BB:BTN+SB': {
+    raise: 'QQ+, JJ:50, TT:25, AKs, AQs, AKo, AQo:25, A5s:75, A4s:50, KQs:25',
   },
 };

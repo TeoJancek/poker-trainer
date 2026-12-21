@@ -85,3 +85,22 @@ export const TargetIcon = (p: IconProps) => (
     <circle cx="12" cy="12" r="0.8" fill="currentColor" />
   </svg>
 );
+export const BookIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <path d="M12 6.5C10 5 7.5 4.5 4 4.5v14c3.5 0 6 .5 8 2 2-1.5 4.5-2 8-2v-14c-3.5 0-6 .5-8 2Z" />
+    <path d="M12 6.5v14" />
+  </svg>
+);
+export const LockIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <rect x="5" y="11" width="14" height="10" rx="2" />
+    <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+  </svg>
+);
+export const InfoIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 11v5" />
+    <circle cx="12" cy="7.8" r="0.6" fill="currentColor" />
+  </svg>
+);

@@ -17,4 +17,7 @@ export interface HistoryRecord {
   result: Result;
   /** Rating change caused by this answer. */
   ratingDelta: number;
+  /** Set when the answer came from a lesson quiz (stats include it like any other answer). */
+  source?: 'lesson';
+  lessonId?: string;
 }

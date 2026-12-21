@@ -9,7 +9,7 @@ import { ACTION_COLORS, cx } from './theme';
 const FOLD_BAR = '#5d6762';
 
 /** Left-to-right order of colour bars inside a cell. */
-const BAR_ORDER: ActionKind[] = ['allin', 'raise', 'call', 'fold'];
+const BAR_ORDER: ActionKind[] = ['allin', 'raise', 'call', 'check', 'fold'];
 
 export function cellBackground(freqs: ActionFrequencies): string {
   const stops: string[] = [];
@@ -43,7 +43,7 @@ export const RangeGrid = memo(function RangeGrid({
       const freqs = range[hand];
       const isHighlight = hand === highlight;
       const isSelected = hand === selected;
-      const folded = freqs.fold >= 99.5;
+      const folded = freqs.fold >= 99.5 || freqs.check >= 99.5;
       const Tag = onSelect ? 'button' : 'div';
       cells.push(
         <Tag
@@ -52,7 +52,7 @@ export const RangeGrid = memo(function RangeGrid({
           onClick={onSelect ? () => onSelect(hand) : undefined}
           title={hand}
           className={cx(
-            'relative flex aspect-square items-center justify-center overflow-hidden rounded-[3px] text-[clamp(7px,2.1vw,12px)] font-semibold leading-none tracking-tight sm:rounded-[5px]',
+            'relative flex aspect-square items-center justify-center overflow-hidden rounded-[3px] text-[clamp(6px,3cqw,12px)] font-semibold leading-none tracking-tight sm:rounded-[5px]',
             folded ? 'text-white/35' : 'text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.6)]',
             isHighlight && 'z-10 scale-[1.18] shadow-[0_0_0_2px_#fff,0_0_18px_rgba(255,255,255,0.5)]',
             isSelected && !isHighlight && 'z-10 shadow-[0_0_0_2px_var(--color-mint)]',
@@ -65,7 +65,8 @@ export const RangeGrid = memo(function RangeGrid({
     }
   }
   return (
-    <div className={cx('grid select-none grid-cols-13 gap-[2px] sm:gap-[3px]', className)} role="grid" aria-label="Range grid">
+    // @container: cell labels scale with the grid's own width (it is also shown small, e.g. two side by side in lessons).
+    <div className={cx('@container grid select-none grid-cols-13 gap-[2px] sm:gap-[3px]', className)} role="grid" aria-label="Range grid">
       {cells}
     </div>
   );

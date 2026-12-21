@@ -1,15 +1,23 @@
 import { PageHeader } from '../components/AppShell';
 import { FlameIcon } from '../components/icons';
 import { AccuracyBar, LinkButton, Panel, SectionTitle, StatTile } from '../components/ui';
+import { LESSONS } from '../learn/lessons';
 import { POSITIONS } from '../poker/positions';
 import { SPOT_TYPES, SPOT_TYPE_LABELS, getSpot } from '../poker/spots';
 import { currentStreak, groupBy, summarize, weakestSpots, type Summary } from '../poker/stats';
 import { href } from '../router';
 import { useAppData } from '../state/store';
 
-function Row({ label, summary }: { label: string; summary?: Summary }) {
+function Row({ label, summary, wide }: { label: string; summary?: Summary; wide?: boolean }) {
   return (
-    <div className="grid grid-cols-[92px_1fr_auto] items-center gap-3 py-2 sm:grid-cols-[110px_1fr_auto]">
+    <div
+      className={
+        wide
+          ? // long labels (lesson titles): full width on phones, a wide first column from sm up
+            'grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1.5 py-2 sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_auto] [&>span:first-child]:col-span-2 sm:[&>span:first-child]:col-span-1'
+          : 'grid grid-cols-[104px_1fr_auto] items-center gap-3 py-2 sm:grid-cols-[120px_1fr_auto]'
+      }
+    >
       <span className="truncate text-sm font-semibold">{label}</span>
       {summary ? <AccuracyBar value={summary.accuracy} /> : <div className="h-2 rounded-full bg-surface-3" />}
       <span className="w-[84px] text-right text-sm tabular-nums">
@@ -32,12 +40,14 @@ export function StatsScreen() {
   const last50 = summarize(history.slice(-50));
   const byType = groupBy(history, (r) => r.spotType);
   const byPos = groupBy(history, (r) => r.hero);
+  const lessonRecords = history.filter((r) => r.source === 'lesson');
+  const byLesson = groupBy(lessonRecords, (r) => r.lessonId ?? '');
   const weak = weakestSpots(history, 10, 5);
   const streak = currentStreak(history);
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Stats" subtitle="Mixed answers count as half credit." />
+      <PageHeader title="Stats" subtitle="Mixed answers count as half credit. Lesson quiz hands are included." />
 
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
         <StatTile label="Rating" value={Math.round(data.rating)} accent />
@@ -107,6 +117,15 @@ export function StatsScreen() {
               ))}
             </Panel>
           </div>
+
+          {lessonRecords.length > 0 && (
+            <Panel>
+              <SectionTitle>Lesson quizzes · {lessonRecords.length} hands</SectionTitle>
+              {LESSONS.filter((l) => byLesson.has(l.id)).map((l) => (
+                <Row key={l.id} label={l.title} summary={byLesson.get(l.id)} wide />
+              ))}
+            </Panel>
+          )}
         </>
       )}
     </div>

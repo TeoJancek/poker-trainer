@@ -6,6 +6,7 @@ export const ACTION_COLORS: Record<ActionKind, string> = {
   raise: '#f0643c',
   allin: '#c4283f',
   call: '#27b866',
+  check: '#3d5a73',
   fold: '#2b322e',
 };
 

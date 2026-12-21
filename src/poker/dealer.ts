@@ -5,7 +5,7 @@
  */
 import { ALL_HANDS, combos, dealCardsForHand, gridPosition, handAt, type Card, type HandClass, type RandomFn } from './cards';
 import { getRange, type ActionFrequencies } from './ranges';
-import { spotId, type ActionKind, type Spot } from './spots';
+import { entryRangeSpotId, type ActionKind, type Spot, type SpotType } from './spots';
 
 export const DEALING_MODES = ['close', 'realistic'] as const;
 export type DealingMode = (typeof DEALING_MODES)[number];
@@ -16,10 +16,24 @@ export interface Deal {
   cards: [Card, Card];
 }
 
+/** Beginner mode only deals hands whose main action is at least this frequent (%). */
+export const PURE_THRESHOLD = 85;
+
 function primaryAction(freqs: ActionFrequencies): ActionKind {
   let best: ActionKind = 'fold';
-  for (const kind of ['raise', 'call', 'allin'] as const) if (freqs[kind] > freqs[best]) best = kind;
+  for (const kind of ['check', 'raise', 'call', 'allin'] as const) if (freqs[kind] > freqs[best]) best = kind;
   return best;
+}
+
+/** True when one action is played at least PURE_THRESHOLD % of the time (a clear-cut hand). */
+export function isPureHand(spot: Spot, hand: HandClass): boolean {
+  const freqs = getRange(spot.id)[hand];
+  return Math.max(...spot.actions.map((a) => freqs[a.kind])) >= PURE_THRESHOLD;
+}
+
+export interface DealOptions {
+  /** Only deal clear-cut hands (Beginner mode). */
+  pureOnly?: boolean;
 }
 
 /**
@@ -50,14 +64,17 @@ export function closeness(spot: Spot, hand: HandClass): number {
 
 /**
  * Weight of each hand class for a spot.
- * In vs-3-bet spots hero has already opened, so hands are weighted by hero's opening frequency.
+ * In vs-3-bet / vs-4-bet spots hero already opened / 3-bet, so hands are weighted by how often
+ * hero would have taken that action.
  */
-export function handWeights(spot: Spot, mode: DealingMode): Map<HandClass, number> {
+export function handWeights(spot: Spot, mode: DealingMode, options: DealOptions = {}): Map<HandClass, number> {
   const weights = new Map<HandClass, number>();
-  const openRange = spot.type === 'vs3bet' ? getRange(spotId('RFI', spot.hero)) : undefined;
+  const entryId = entryRangeSpotId(spot);
+  const entryRange = entryId ? getRange(entryId) : undefined;
   for (const hand of ALL_HANDS) {
     let w = combos(hand);
-    if (openRange) w *= openRange[hand].raise / 100;
+    if (entryRange) w *= entryRange[hand].raise / 100;
+    if (options.pureOnly && !isPureHand(spot, hand)) w = 0;
     if (mode === 'close') w *= closeness(spot, hand);
     if (w > 0) weights.set(hand, w);
   }
@@ -76,14 +93,25 @@ export function weightedPick<T>(entries: Iterable<[T, number]>, random: RandomFn
   return list[list.length - 1][0];
 }
 
-export function dealHand(spot: Spot, mode: DealingMode, random: RandomFn = Math.random): Deal {
-  const hand = weightedPick(handWeights(spot, mode), random);
+export function dealHand(spot: Spot, mode: DealingMode, random: RandomFn = Math.random, options: DealOptions = {}): Deal {
+  const hand = weightedPick(handWeights(spot, mode, options), random);
   return { spot, hand, cards: dealCardsForHand(hand, random) };
 }
 
-/** Pick a random spot (uniformly) and deal a hand for it. */
-export function deal(spots: readonly Spot[], mode: DealingMode, random: RandomFn = Math.random): Deal {
+/**
+ * Pick a spot and deal a hand for it. The spot type is chosen uniformly first, then a spot of
+ * that type, so types with many spots (e.g. 15 vs-3-bet spots) don't crowd out the others.
+ */
+export function deal(
+  spots: readonly Spot[],
+  mode: DealingMode,
+  random: RandomFn = Math.random,
+  options: DealOptions = {},
+): Deal {
   if (spots.length === 0) throw new Error('No spots selected');
-  const spot = spots[Math.floor(random() * spots.length)];
-  return dealHand(spot, mode, random);
+  const types = [...new Set(spots.map((s) => s.type))] as SpotType[];
+  const type = types[Math.floor(random() * types.length)];
+  const ofType = spots.filter((s) => s.type === type);
+  const spot = ofType[Math.floor(random() * ofType.length)];
+  return dealHand(spot, mode, random, options);
 }
