@@ -3,14 +3,27 @@
  */
 import { useSyncExternalStore } from 'react';
 
-export type RoutePath = '/' | '/train' | '/learn' | '/glossary' | '/ranges' | '/stats' | '/settings';
+export type RoutePath =
+  | '/'
+  | '/train'
+  | '/learn'
+  | '/glossary'
+  | '/ranges'
+  | '/stats'
+  | '/settings'
+  // v3 coach
+  | '/checkup' // intro, the blind test, then the reveal
+  | '/report' // ?id=<reportId> (default: the latest)
+  | '/review' // due cards, then a session
+  | '/daily' // today's Daily Drill + completion
+  | '/progress'; // charts, checkup history, badges
 
 export interface Route {
   path: RoutePath;
   params: URLSearchParams;
 }
 
-const PATHS: RoutePath[] = ['/', '/train', '/learn', '/glossary', '/ranges', '/stats', '/settings'];
+const PATHS: RoutePath[] = ['/', '/train', '/learn', '/glossary', '/ranges', '/stats', '/settings', '/checkup', '/report', '/review', '/daily', '/progress'];
 
 function readHash(): string {
   return window.location.hash.replace(/^#/, '') || '/';

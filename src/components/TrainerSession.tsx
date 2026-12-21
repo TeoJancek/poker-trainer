@@ -13,14 +13,10 @@ import type { HistoryRecord } from '../poker/history';
 import { getFrequencies } from '../poker/ranges';
 import { difficultyFor, ratingDelta } from '../poker/rating';
 import { getSpot, type ActionKind, type Spot } from '../poker/spots';
-import { getAppData, saveTrainerSession } from '../state/store';
+import { getAppData, newId, saveTrainerSession } from '../state/store';
 import type { TrainerSnapshot } from '../state/types';
 
-export function newId(): string {
-  return typeof crypto !== 'undefined' && 'randomUUID' in crypto
-    ? crypto.randomUUID()
-    : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-}
+export { newId } from '../state/store';
 
 /** Deal the next hand of a session (avoiding the exact same spot + hand twice in a row). */
 function dealInto(prev: TrainerSnapshot, spots: Spot[], mode: DealingMode, options: DealOptions): TrainerSnapshot {
@@ -49,7 +45,7 @@ export interface TrainerSessionProps {
 export function TrainerSession({ drill, dealing, fourColor }: TrainerSessionProps) {
   const key = useMemo(() => JSON.stringify(drill), [drill]);
   const spots = useMemo(() => spotsForDrill(drill), [drill]);
-  const dealOptions = useMemo<DealOptions>(() => ({ pureOnly: drill.pureOnly }), [drill.pureOnly]);
+  const dealOptions = useMemo<DealOptions>(() => ({ pureOnly: drill.pureOnly, hands: drill.hands }), [drill.pureOnly, drill.hands]);
 
   const [snap, setSnap] = useState<TrainerSnapshot>(() => resumable(key, spots) ?? freshSession(key, spots, dealing, dealOptions));
 

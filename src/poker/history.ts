@@ -3,6 +3,9 @@ import type { Result } from './grading';
 import type { Position } from './positions';
 import type { ActionKind, SpotType } from './spots';
 
+export const HISTORY_SOURCES = ['lesson', 'checkup', 'review', 'daily'] as const;
+export type HistorySource = (typeof HISTORY_SOURCES)[number];
+
 /** One answered hand. This is the raw data for stats, the future leak finder and daily drills. */
 export interface HistoryRecord {
   id: string;
@@ -17,7 +20,14 @@ export interface HistoryRecord {
   result: Result;
   /** Rating change caused by this answer. */
   ratingDelta: number;
-  /** Set when the answer came from a lesson quiz (stats include it like any other answer). */
-  source?: 'lesson';
+  /**
+   * Where the answer came from (stats include every source). Unset = the trainer.
+   *  - lesson:  a lesson quiz (lessonId set)
+   *  - checkup: a blind checkup (checkupId set)
+   *  - review:  a review-deck card (in a Review session or the Daily Drill)
+   *  - daily:   a leak / weak-spot hand in the Daily Drill
+   */
+  source?: HistorySource;
   lessonId?: string;
+  checkupId?: string;
 }
