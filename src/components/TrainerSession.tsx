@@ -22,12 +22,29 @@ export { newId } from '../state/store';
 function dealInto(prev: TrainerSnapshot, spots: Spot[], mode: DealingMode, options: DealOptions): TrainerSnapshot {
   let d = dealRandom(spots, mode, Math.random, options);
   for (let i = 0; i < 3 && d.spot.id === prev.spotId && d.hand === prev.hand; i++) d = dealRandom(spots, mode, Math.random, options);
-  return { ...prev, spotId: d.spot.id, hand: d.hand, cards: d.cards, answer: undefined, dealCount: prev.dealCount + 1, updatedAt: Date.now() };
+  return {
+    ...prev,
+    spotId: d.spot.id,
+    hand: d.hand,
+    cards: d.cards,
+    answer: undefined,
+    dealCount: prev.dealCount + 1,
+    updatedAt: Date.now(),
+  };
 }
 
 function freshSession(key: string, spots: Spot[], mode: DealingMode, options: DealOptions): TrainerSnapshot {
   const d = dealRandom(spots, mode, Math.random, options);
-  return { key, spotId: d.spot.id, hand: d.hand, cards: d.cards, hands: 0, score: 0, dealCount: 0, updatedAt: Date.now() };
+  return {
+    key,
+    spotId: d.spot.id,
+    hand: d.hand,
+    cards: d.cards,
+    hands: 0,
+    score: 0,
+    dealCount: 0,
+    updatedAt: Date.now(),
+  };
 }
 
 /** A saved session for this drill, if it still fits (its spot is part of the drill). */
@@ -58,7 +75,11 @@ export function TrainerSession({ drill, dealing, fourColor }: TrainerSessionProp
   const answer: AnswerInfo | null = useMemo(() => {
     if (!snap.answer) return null;
     const freqs = getFrequencies(snap.spotId, snap.hand);
-    return { ...snap.answer, freqs, result: grade(spot, freqs, snap.answer.action) };
+    return {
+      ...snap.answer,
+      freqs,
+      result: grade(spot, freqs, snap.answer.action),
+    };
   }, [snap, spot]);
 
   const onAnswer = useCallback(
@@ -116,9 +137,11 @@ export function TrainerSession({ drill, dealing, fourColor }: TrainerSessionProp
       simple={drill.simple}
       headerRight={
         <>
-          <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-faint">Session</div>
-          <div className="text-lg font-bold tabular-nums">{accuracy === null ? '—' : `${accuracy}%`}</div>
-          <div className="text-xs tabular-nums text-muted">
+          <div className="eyebrow text-[11px] text-faint">Session</div>
+          <div key={snap.hands} className="num animate-pop text-xl font-bold">
+            {accuracy === null ? '—' : `${accuracy}%`}
+          </div>
+          <div className="text-caption tabular text-muted">
             {snap.hands} {snap.hands === 1 ? 'hand' : 'hands'}
           </div>
         </>

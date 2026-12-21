@@ -154,9 +154,9 @@
   --animate-scale-in: scale-in 200ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
   --animate-slide-in-right: slide-in-right 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
   --animate-slide-in-left: slide-in-left 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
-  --animate-correct: correct-pulse 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
-  --animate-wrong: wrong-shake 320ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
-  --animate-mixed: mixed-nudge 360ms ease-out both;
+  --animate-correct: correct-pulse 250ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-wrong: wrong-shake 250ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+  --animate-mixed: mixed-pulse 250ms ease-out both;
   --animate-progress: progress-fill 700ms cubic-bezier(0.16, 1, 0.3, 1) both;
   --animate-reveal: reveal 560ms cubic-bezier(0.16, 1, 0.3, 1) both;
   --animate-flame: flame-flicker 2.6s ease-in-out infinite;
@@ -234,24 +234,36 @@
       opacity: 1;
     }
   }
-  /* "Haptic" feedback — subtle, short, never needed to read the result. */
+  /* "Haptic" feedback — subtle, ~250ms, never needed to read the result (an icon + label always says it). */
   @keyframes correct-pulse {
     0% {
-      box-shadow: 0 0 0 0 rgb(62 230 168 / 0.55);
+      box-shadow: 0 0 0 0 rgb(62 230 168 / 0.6);
       transform: scale(1);
     }
-    35% {
-      transform: scale(1.015);
+    40% {
+      transform: scale(1.012);
     }
     100% {
-      box-shadow: 0 0 0 14px rgb(62 230 168 / 0);
+      box-shadow: 0 0 0 12px rgb(62 230 168 / 0);
       transform: scale(1);
+    }
+  }
+  @keyframes mixed-pulse {
+    0% {
+      box-shadow: 0 0 0 0 rgb(243 179 61 / 0.55);
+    }
+    100% {
+      box-shadow: 0 0 0 10px rgb(243 179 61 / 0);
     }
   }
   @keyframes wrong-shake {
     0%,
     100% {
       transform: translateX(0);
+      box-shadow: 0 0 0 0 rgb(242 107 107 / 0);
+    }
+    15% {
+      box-shadow: 0 0 0 2px rgb(242 107 107 / 0.55);
     }
     20% {
       transform: translateX(-5px);
@@ -264,15 +276,7 @@
     }
     80% {
       transform: translateX(2px);
-    }
-  }
-  @keyframes mixed-nudge {
-    0%,
-    100% {
-      transform: translateY(0);
-    }
-    40% {
-      transform: translateY(-3px);
+      box-shadow: 0 0 0 6px rgb(242 107 107 / 0);
     }
   }
   @keyframes progress-fill {

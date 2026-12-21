@@ -25,7 +25,8 @@ import type { AppData, Settings, TrainerSnapshot } from './types';
 
 const storage = typeof window !== 'undefined' ? window.localStorage : undefined;
 
-let state: AppData = loadFromStorage(storage);
+// Badges you already qualify for (e.g. after migrating older data) are awarded on load.
+let state: AppData = withBadges(loadFromStorage(storage));
 const listeners = new Set<() => void>();
 
 /** Badges are re-checked on every change (cheap) and never removed. */

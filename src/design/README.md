@@ -78,7 +78,7 @@ grids of tiles `gap-2.5`/`gap-3` · inside cards 12–16px between rows. Phone f
 | `MiniHandGrid` | `<MiniHandGrid highlight={handsInGroup(g)} emphasis={['K5s']} label="Suited kings" tone="danger" range? className="w-28" />` |
 | `StreakFlame` | `<StreakFlame count={7} state="active|pending|off" size="sm|md|lg|xl" label="days" vertical? />` |
 | `Celebration` | inside a `relative overflow-hidden` box: `<Celebration playKey={n} variant="confetti|glow" />` (~1.1s; reduced motion: nothing / static glow) |
-| `ResultFeedback` | `<ResultFeedback result={answer?.result} trigger={handIndex}>…</ResultFeedback>` — pulse (correct), nudge (mixed), shake (mistake). Or `resultAnimationClass(result)` |
+| `ResultFeedback` | `<ResultFeedback result={answer?.result} trigger={handIndex}>…</ResultFeedback>` — ~250ms green pulse (correct), amber pulse (mixed), subtle shake + red ring (mistake). Or `resultAnimationClass(result)` |
 | `LineChart` | `<LineChart data={[{ x, y, note? }]} ariaLabel="Rating over time" valueName="Rating" formatX formatY yDomain={[0, 100]} reference={{ y: 1000, label: 'Start' }} xMode="index" empty={{ title, text, action }} />` |
 | `BarChart` | `<BarChart ariaLabel="Accuracy by spot" series={[{ label: 'This week' }, { label: 'Last week', tone: 'context' }]} data={[{ label: 'BB Defense', short: 'BB', values: [78, 54] }]} max={100} format={(v) => \`${v}%\`} orientation="auto" />` |
 | `Sparkline` | `<Sparkline values={[…]} width={96} height={32} label? />` |

@@ -42,17 +42,13 @@ function Seat({ seat, isHero, x, y }: { seat: SeatState; isHero: boolean; x: num
       <div
         className={cx(
           'flex size-[52px] flex-col items-center justify-center rounded-full border-2 leading-tight shadow-lg sm:size-16 short:size-[46px]',
-          isHero ? 'border-mint bg-[#0f2a1f] shadow-mint/25' : 'border-line-strong bg-surface-2',
+          isHero ? 'border-mint bg-[#0f2a1f] shadow-glow' : 'border-line-strong bg-surface-2',
         )}
       >
-        <span className={cx('text-[13px] font-bold sm:text-sm short:text-xs', isHero ? 'text-mint' : 'text-ink')}>
-          {seat.position}
-        </span>
-        <span className="text-[11px] font-medium tabular-nums text-muted sm:text-xs short:text-[10px]">{formatBb(stack)}</span>
+        <span className={cx('text-[13px] font-bold sm:text-sm short:text-xs', isHero ? 'text-mint' : 'text-ink')}>{seat.position}</span>
+        <span className="text-[11px] font-medium tabular text-muted sm:text-xs short:text-[10px]">{formatBb(stack)}</span>
       </div>
-      {seat.folded && (
-        <span className="absolute top-full mt-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted">Fold</span>
-      )}
+      {seat.folded && <span className="absolute top-full mt-0.5 text-[10px] font-semibold tracking-wide text-muted uppercase">Fold</span>}
     </div>
   );
 }
