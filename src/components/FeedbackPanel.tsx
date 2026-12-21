@@ -38,7 +38,28 @@ export function RatingDelta({ delta }: { delta: number }) {
   );
 }
 
-export function FeedbackPanel({ spot, hand, answer, simple }: { spot: Spot; hand: HandClass; answer: AnswerInfo; simple?: boolean }) {
+/** "Remember from the lesson: …" callout under a quiz answer. */
+export function RememberLine({ text }: { text: string }) {
+  return (
+    <p className="rounded-2xl border border-mint/25 bg-mint/[0.07] px-3.5 py-2.5 text-[14.5px] leading-relaxed text-ink/90">
+      <span className="font-semibold text-mint">Remember from the lesson:</span> {text}
+    </p>
+  );
+}
+
+export function FeedbackPanel({
+  spot,
+  hand,
+  answer,
+  simple,
+  remember,
+}: {
+  spot: Spot;
+  hand: HandClass;
+  answer: AnswerInfo;
+  simple?: boolean;
+  remember?: string;
+}) {
   const chosen = spot.actions.find((a) => a.kind === answer.action);
   return (
     <div className="animate-slide-up space-y-4 rounded-3xl border border-line bg-surface p-4 sm:p-5">
@@ -60,6 +81,7 @@ export function FeedbackPanel({ spot, hand, answer, simple }: { spot: Spot; hand
       </div>
 
       <p className="text-[15px] leading-relaxed text-ink/90">{(simple ? explainSimple : explain)(spot, hand, answer.freqs)}</p>
+      {remember && <RememberLine text={remember} />}
 
       <div>
         <div className="mb-2 flex items-center justify-between">

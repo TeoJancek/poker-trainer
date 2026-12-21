@@ -4,6 +4,7 @@ import { ModePicker } from '../components/ModePicker';
 import { LinkButton, Panel, SectionTitle, StatTile } from '../components/ui';
 import { LESSONS, LESSON_IDS } from '../learn/lessons';
 import { completionPercent, continueIndex, isCompleted } from '../learn/progress';
+import { latestUnfinished, questionNumber } from '../learn/quiz';
 import { MODE_INFO } from '../poker/modes';
 import { summarize, currentStreak, weakestSpots } from '../poker/stats';
 import { ADVANCED_SPOT_TYPES, CORE_SPOT_TYPES, SPOT_TYPE_DESCRIPTIONS, SPOT_TYPE_LABELS, getSpot, type SpotType } from '../poker/spots';
@@ -39,6 +40,8 @@ export function HomeScreen() {
   const { mode } = data.settings;
   const lessonsDone = LESSON_IDS.filter((id) => isCompleted(data.lessons[id])).length;
   const nextLesson = LESSONS[continueIndex(LESSON_IDS, data.lessons)];
+  const running = latestUnfinished(data.quizzes);
+  const runningLesson = running ? LESSONS.find((l) => l.id === running.lessonId) : undefined;
 
   return (
     <div className="space-y-5 pb-4">
@@ -76,9 +79,9 @@ export function HomeScreen() {
         </LinkButton>
       </section>
 
-      {lessonsDone < LESSONS.length && (
+      {running && runningLesson ? (
         <a
-          href={href('/learn', { lesson: nextLesson.id })}
+          href={href('/learn', { lesson: runningLesson.id, step: 'quiz' })}
           className="flex items-center gap-4 rounded-3xl border border-mint/25 bg-mint/[0.06] p-4 transition hover:bg-mint/10"
         >
           <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-mint/15 text-mint">
@@ -86,14 +89,34 @@ export function HomeScreen() {
           </span>
           <span className="min-w-0 flex-1">
             <span className="block text-sm font-semibold text-mint">
-              {lessonsDone === 0 ? 'New to preflop? Start the course' : `Continue learning · ${completionPercent(LESSON_IDS, data.lessons)}%`}
+              Resume quiz (question {questionNumber(running)}/{running.items.length})
             </span>
             <span className="block truncate text-[15px] font-semibold">
-              Lesson {LESSONS.indexOf(nextLesson) + 1}: {nextLesson.title}
+              Lesson {LESSONS.indexOf(runningLesson) + 1}: {runningLesson.title}
             </span>
           </span>
           <ArrowRightIcon className="shrink-0 text-muted" />
         </a>
+      ) : (
+        lessonsDone < LESSONS.length && (
+          <a
+            href={href('/learn', { lesson: nextLesson.id })}
+            className="flex items-center gap-4 rounded-3xl border border-mint/25 bg-mint/[0.06] p-4 transition hover:bg-mint/10"
+          >
+            <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-mint/15 text-mint">
+              <BookIcon />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-semibold text-mint">
+                {lessonsDone === 0 ? 'New to preflop? Start the course' : `Continue learning · ${completionPercent(LESSON_IDS, data.lessons)}%`}
+              </span>
+              <span className="block truncate text-[15px] font-semibold">
+                Lesson {LESSONS.indexOf(nextLesson) + 1}: {nextLesson.title}
+              </span>
+            </span>
+            <ArrowRightIcon className="shrink-0 text-muted" />
+          </a>
+        )
       )}
 
       {weak && weakSpot && (

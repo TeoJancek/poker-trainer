@@ -44,6 +44,9 @@ export function href(path: RoutePath, params?: Record<string, string>): string {
   return `#${path}${query ? `?${query}` : ''}`;
 }
 
-export function navigate(path: RoutePath, params?: Record<string, string>): void {
-  window.location.hash = href(path, params).slice(1);
+/** Go to a route. `replace` swaps the current history entry (Back skips it). */
+export function navigate(path: RoutePath, params?: Record<string, string>, options: { replace?: boolean } = {}): void {
+  const target = href(path, params);
+  if (options.replace) window.location.replace(target);
+  else window.location.hash = target.slice(1);
 }

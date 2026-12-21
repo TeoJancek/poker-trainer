@@ -52,8 +52,18 @@ the full 13×13 range with your hand highlighted.
   9. 4-bets & 5-bet all-ins
   10. Common low-stakes mistakes
 
-  Each lesson is a short read with diagrams (range grids, a table, the grid anatomy, a sizing table), then a 5-hand quiz dealt by the trainer engine from that lesson's spots, then your score (pass = 3/5; mixed counts ½) with *Next lesson*, *Retry* and *Practice this spot*. Lessons unlock in order; *Settings → Unlock all lessons* skips that. The course page shows checkmarks, % complete and your best score per lesson. A **glossary** (RFI, limp, iso-raise, squeeze, cold 4-bet, pot odds, …) is linked from Learn and from every trainer spot.
-- **Keyboard shortcuts:** <kbd>F</kbd> fold, <kbd>C</kbd> call / check / overlimp, <kbd>R</kbd> raise / 3-bet / iso / squeeze / 4-bet, <kbd>A</kbd> all-in, <kbd>Space</kbd>/<kbd>Enter</kbd> next hand.
+  Each lesson has four steps:
+  1. A short read with diagrams (range grids, a table, the grid anatomy, a sizing table).
+  2. A **quiz intro** card: what the quiz covers and 2–3 points to focus on.
+  3. **5 questions written for that lesson.** Most are hand-picked hands that test the lesson's points, such as A5s vs A5o, or the same K5s in the BB vs the button and vs UTG. Some lessons add one random hand. The concept lessons (1, 3, 5, 10) mix in multiple-choice questions. Every answer shows the normal explanation plus "Remember from the lesson: …".
+  4. Your score (pass = 3/5; mixed counts ½) with *Next lesson*, *Retry* and *Practice this spot*.
+
+  Lessons unlock in order; *Settings → Unlock all lessons* skips that. The course page shows checkmarks, % complete and your best score per lesson.
+
+  **Quizzes are saved as you go.** If you leave mid-quiz (another tab, a link, closing the app), the lesson and the Learn page show *Resume quiz (question 3/5)* with the same cards, or *Restart*.
+
+  A **glossary** (RFI, limp, iso-raise, squeeze, cold 4-bet, pot odds, …) is linked from Learn. Inside a quiz or the trainer it opens as a sheet, so you never lose your hand.
+- **Keyboard shortcuts:** <kbd>F</kbd> fold, <kbd>C</kbd> call / check / overlimp, <kbd>R</kbd> raise / 3-bet / iso / squeeze / 4-bet, <kbd>A</kbd> all-in, <kbd>Space</kbd>/<kbd>Enter</kbd> next hand. Multiple-choice questions: <kbd>A</kbd>–<kbd>D</kbd> or <kbd>1</kbd>–<kbd>4</kbd>.
 - **Dealing modes** (Standard, Custom, quick drills and lessons):
   - *Close decisions* (the default): mixed hands and hands on the edge of a range come up far more often than obvious ones.
   - *Realistic random*: every hand comes up as often as it would in a real game.
@@ -112,6 +122,7 @@ src/
     lessons.ts            ← ALL LESSON CONTENT (one object per lesson)
     glossary.ts           ← glossary terms + which terms each spot type shows
     progress.ts           quiz scoring, unlocking, completion
+    quiz.ts               quiz runs: deal the questions, answer, advance, finish (saved + resumable)
   state/                  localStorage store, versioned save format + migration, export/import
   components/             UI building blocks (table, cards, range grid, TrainerSession, …)
   screens/                Home, Trainer, Learn, Glossary, Ranges, Stats, Settings
@@ -181,7 +192,13 @@ to 100%, and that the ranges are sane, for example:
   - `title`, `summary`
   - `body`: blank line = paragraph, `- ` = bullet, `**bold**` = key term. Keep it to ~250 words; a test checks this.
   - `visuals`: `grid` (spot ids), `table` (a spot), `anatomy` or `sizes`.
-  - `quiz`: a `DrillConfig` (spot types or spot ids, `pureOnly`, `simple`).
+  - `intro`: `title`, `covers` (one or two lines) and `focus` (2–3 key points).
+  - `questions`: exactly 5. Each has `point` (the index of the focus point it tests) and an optional `remember` line. Three kinds:
+    - `{ kind: 'hand', spotId, hand, answer }`: a hand-picked hand. The test suite checks that `answer` is the main action (≥ 60%) in `rangeData.ts`, and that the hand can reach the spot (e.g. vs a 4-bet, only hands you 3-bet).
+    - `{ kind: 'random', drill }`: a random hand from a `DrillConfig`. At most 2 per quiz.
+    - `{ kind: 'choice', prompt, options, answer, explanation }`: multiple choice; `answer` is the option index.
+  - Tests also check that every focus point is tested.
+  - `practice`: the `DrillConfig` behind *Practice this spot*.
 - Reorder the array to reorder the course.
 - **Glossary:** `src/learn/glossary.ts`. `SPOT_TYPE_TERMS` picks which terms the trainer shows when you tap a spot label.
 
@@ -190,12 +207,20 @@ to 100%, and that the ranges are sane, for example:
 Progress (every answer, rating, streaks, lesson scores, settings) is stored in your browser's
 `localStorage` on each device.
 
-The save format is versioned (`version: 2`, key `preflop-trainer:data`). Data saved by v1
-(key `preflop-trainer:v1`, `version: 1`) is migrated automatically on first load, and v1 export files
-can still be imported:
-- History, rating and streaks are kept as they are.
-- A v1 drill selection covering all v1 spot types and positions becomes *Standard*; a narrowed selection becomes *Custom* with the same choices. To move it between devices, use **Settings → Export progress**. That downloads a `.json`
-file; open the app on the other device and use **Settings → Import progress**. Import *replaces* that
+Quizzes in progress and trainer sessions are saved too, so a reload or a visit to another tab picks up
+where you were: the same question or hand, and the same session score. The trainer keeps one session
+per drill, for the 6 most recent drills.
+
+The save format is versioned (`version: 3`, key `preflop-trainer:data`). Older data is migrated
+automatically on first load, and older export files can still be imported:
+- **v2 → v3:** everything is kept (history, rating, lesson scores, settings). It starts with no quiz or trainer session in progress.
+- **v1 → v3** (key `preflop-trainer:v1`):
+  - History, rating and streaks are kept as they are.
+  - A v1 drill selection covering all v1 spot types and positions becomes *Standard*; a narrowed selection becomes *Custom* with the same choices.
+- A saved quiz that no longer matches its lesson (e.g. after you edit the questions) is dropped. Best scores are unaffected.
+
+To move progress between devices, use **Settings → Export progress**. That downloads a `.json` file;
+open the app on the other device and use **Settings → Import progress**. Import *replaces* that
 device's progress.
 
 ## Install as an app (PWA)
