@@ -20,7 +20,7 @@ const TAB_FOR: Partial<Record<RoutePath, RoutePath>> = {
   '/report': '/progress',
   '/checkup': '/train',
   '/review': '/train',
-  '/daily': '/train',
+  '/daily': '/',
 };
 
 export function Logo() {

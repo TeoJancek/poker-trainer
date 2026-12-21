@@ -20,7 +20,7 @@ export { LineChart, type LineDatum } from './charts/LineChart';
 export { BarChart, type BarGroup, type BarSeries } from './charts/BarChart';
 export { Sparkline } from './charts/Sparkline';
 export { MonthHeatmap } from './charts/MonthHeatmap';
-export { ChartEmptyState, ChartLegend, type ChartEmpty } from './charts/ChartParts';
+export { ChartEmptyState, ChartLegend, TooltipRow, type ChartEmpty } from './charts/ChartParts';
 export { niceTicks, monotonePath, useElementWidth } from './charts/scale';
 
 // Re-exports so screens need one import.

@@ -29,8 +29,9 @@ function play(spot: Spot, hand: string, skill: number, random: RandomFn): Action
   const freqs = getFrequencies(spot.id, hand);
   const main = [...spot.actions].sort((a, b) => freqs[b.kind] - freqs[a.kind])[0].kind;
   const group = handGroup(hand);
-  if (spot.type === 'bbDefense' && group === 'suitedKingQueen' && main !== 'fold' && random() < 0.65 * (1 - skill)) return 'fold';
-  if (spot.type === 'vsOpen' && main === 'raise' && random() < 0.6 * (1 - skill)) return 'call';
+  if (spot.type === 'bbDefense' && (group === 'suitedKingQueen' || group === 'suitedConnector') && main !== 'fold' && random() < 0.8 * (1 - skill)) return 'fold';
+  if (spot.type === 'vsOpen' && main === 'raise' && random() < 0.8 * (1 - skill)) return 'call';
+  if (spot.type === 'vs3bet' && main === 'call' && random() < 0.6 * (1 - skill)) return 'fold';
   if (random() < 0.12) {
     const others = spot.actions.filter((a) => a.kind !== main);
     return others[Math.floor(random() * others.length)].kind;
@@ -39,7 +40,7 @@ function play(spot: Spot, hand: string, skill: number, random: RandomFn): Action
 }
 
 export function seedData(now = Date.now()): AppData {
-  const random = seededRandom(42);
+  const random = seededRandom(11);
   const data = defaultData();
   const history: HistoryRecord[] = [];
   let rating = START_RATING;
@@ -79,7 +80,7 @@ export function seedData(now = Date.now()): AppData {
       days[toLocalDate(start)] = { score, total: 10, completedAt: start + 3_000_000, summary: `${score}/10 — BB Defense improving` };
     }
     if (d === 30) runCheckup(start + 4_000_000, 0.1);
-    if (d === 6) runCheckup(start + 4_000_000, 0.7);
+    if (d === 6) runCheckup(start + 4_000_000, 0);
   }
   let review = emptyDeck();
   const today = toLocalDate(now);
