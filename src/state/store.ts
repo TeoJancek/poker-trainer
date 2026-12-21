@@ -2,11 +2,13 @@
  * Tiny global store backed by localStorage. React components subscribe via useAppData().
  */
 import { useSyncExternalStore } from 'react';
+import { getLesson } from '../learn/lessons';
 import { recordQuiz } from '../learn/progress';
+import { advanceRun, answerRun, createQuizRun, finishRun, runScore, type QuizAnswer } from '../learn/quiz';
 import type { HistoryRecord } from '../poker/history';
 import { bestStreak as computeBestStreak, currentStreak } from '../poker/stats';
-import { MAX_HISTORY, defaultData, loadFromStorage, saveToStorage } from './persistence';
-import type { AppData, Settings } from './types';
+import { MAX_HISTORY, defaultData, loadFromStorage, pruneTrainerSessions, saveToStorage } from './persistence';
+import type { AppData, Settings, TrainerSnapshot } from './types';
 
 const storage = typeof window !== 'undefined' ? window.localStorage : undefined;
 
@@ -40,22 +42,70 @@ export function updateSettings(patch: Partial<Settings>): void {
   setState({ ...state, settings: { ...state.settings, ...patch } });
 }
 
+/** History, rating and streak after one more answer (pure). */
+function withAnswer(data: AppData, record: HistoryRecord): AppData {
+  const history = [...data.history, record].slice(-MAX_HISTORY);
+  return {
+    ...data,
+    history,
+    rating: Math.round((data.rating + record.ratingDelta) * 10) / 10,
+    bestStreak: Math.max(data.bestStreak, currentStreak(history)),
+  };
+}
+
 export function recordAnswer(record: HistoryRecord): void {
-  const history = [...state.history, record].slice(-MAX_HISTORY);
+  setState(withAnswer(state, record));
+}
+
+// ───────────── Trainer sessions ─────────────
+
+/**
+ * Save the trainer session for a drill. Pass `record` when this change is an answer: the answer and
+ * the session are saved together, so a reload can never count the same hand twice.
+ */
+export function saveTrainerSession(snapshot: TrainerSnapshot, record?: HistoryRecord): void {
+  const base = record ? withAnswer(state, record) : state;
+  setState({ ...base, trainer: pruneTrainerSessions({ ...base.trainer, [snapshot.key]: snapshot }) });
+}
+
+// ───────────── Lesson quizzes ─────────────
+
+/** Start (or restart) a lesson's quiz from question 1. */
+export function startQuiz(lessonId: string): void {
+  const lesson = getLesson(lessonId);
+  if (!lesson) return;
+  setState({ ...state, quizzes: { ...state.quizzes, [lessonId]: createQuizRun(lesson) } });
+}
+
+/** Answer the current question; hand questions also go into history (with source "lesson"). */
+export function answerQuiz(lessonId: string, answer: QuizAnswer, record?: HistoryRecord): void {
+  const run = state.quizzes[lessonId];
+  if (!run) return;
+  const next = answerRun(run, answer);
+  if (next === run) return; // already answered
+  const base = record ? withAnswer(state, record) : state;
+  setState({ ...base, quizzes: { ...base.quizzes, [lessonId]: next } });
+}
+
+export function advanceQuiz(lessonId: string): void {
+  const run = state.quizzes[lessonId];
+  if (run) setState({ ...state, quizzes: { ...state.quizzes, [lessonId]: advanceRun(run) } });
+}
+
+/** Finish the quiz and save its score (best score is kept). The finished run stays for the result screen. */
+export function finishQuiz(lessonId: string): void {
+  const run = state.quizzes[lessonId];
+  if (!run || run.finished) return;
+  const done = finishRun(run);
+  if (!done.finished) return;
   setState({
     ...state,
-    history,
-    rating: Math.round((state.rating + record.ratingDelta) * 10) / 10,
-    bestStreak: Math.max(state.bestStreak, currentStreak(history)),
+    quizzes: { ...state.quizzes, [lessonId]: done },
+    lessons: recordQuiz(state.lessons, lessonId, runScore(done)),
   });
 }
 
-/** Save a finished lesson quiz (best score is kept). */
-export function recordLessonQuiz(lessonId: string, score: number): void {
-  setState({ ...state, lessons: recordQuiz(state.lessons, lessonId, score) });
-}
-
-/** Clears history, rating and lesson progress but keeps settings. */
+/** Clears history, rating, lesson progress, quizzes and sessions but keeps settings. */
 export function resetProgress(): void {
   setState({ ...defaultData(), settings: state.settings });
 }

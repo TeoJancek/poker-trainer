@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { PageHeader } from '../components/AppShell';
 import { ChevronLeftIcon } from '../components/icons';
-import { cx } from '../components/theme';
+import { TermCard } from '../components/Glossary';
 import { GLOSSARY } from '../learn/glossary';
 import { href, useRoute } from '../router';
 
@@ -22,17 +22,7 @@ export function GlossaryScreen() {
       <PageHeader title="Glossary" subtitle="The poker terms used in the trainer and the lessons." />
       <dl className="grid gap-2.5 md:grid-cols-2">
         {GLOSSARY.map((t) => (
-          <div
-            key={t.id}
-            id={`term-${t.id}`}
-            className={cx(
-              'scroll-mt-20 rounded-3xl border bg-surface p-4 sm:p-5',
-              t.id === focus ? 'border-mint/60 ring-1 ring-mint/40' : 'border-line',
-            )}
-          >
-            <dt className="text-[17px] font-bold">{t.term}</dt>
-            <dd className="mt-1.5 text-[15px] leading-relaxed text-muted">{t.definition}</dd>
-          </div>
+          <TermCard key={t.id} term={t} highlight={t.id === focus} />
         ))}
       </dl>
     </div>

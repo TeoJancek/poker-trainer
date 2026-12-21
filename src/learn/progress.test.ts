@@ -46,7 +46,7 @@ describe('lesson and glossary data', () => {
     for (const lesson of LESSONS) {
       const words = lesson.body.split(/\s+/).filter(Boolean).length;
       expect(words, lesson.id).toBeLessThanOrEqual(260);
-      expect(spotsForDrill(lesson.quiz).length, lesson.id).toBeGreaterThan(0);
+      expect(spotsForDrill(lesson.practice).length, lesson.id).toBeGreaterThan(0);
       for (const v of lesson.visuals ?? []) {
         for (const id of 'spotIds' in v ? v.spotIds : 'spotId' in v ? [v.spotId] : []) {
           expect(getSpot(id), `${lesson.id} visual ${id}`).toBeDefined();
