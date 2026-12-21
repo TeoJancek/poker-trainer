@@ -1,3 +1,4 @@
+import type { CheckupRun, DailyState, DeckRun, EarnedBadges, LeakReport, ReviewDeck } from '../coach/types';
 import type { LessonProgressMap } from '../learn/progress';
 import type { QuizRun } from '../learn/quiz';
 import type { Card, HandClass } from '../poker/cards';
@@ -21,7 +22,7 @@ export interface Settings {
   unlockAllLessons: boolean;
 }
 
-export const DATA_VERSION = 3;
+export const DATA_VERSION = 4;
 
 /** A trainer session, saved so it survives visiting another tab or reloading. One per drill. */
 export interface TrainerSnapshot {
@@ -53,4 +54,17 @@ export interface AppData {
   quizzes: Record<string, QuizRun>;
   /** Trainer sessions by drill key (most recent few). */
   trainer: Record<string, TrainerSnapshot>;
+  // ── v4: the coach ──
+  /** The checkup in progress (saved after every answer; cleared once its report is generated). */
+  checkup?: CheckupRun;
+  /** Leak reports, oldest first (at most MAX_REPORTS). */
+  reports: LeakReport[];
+  /** Spaced-repetition deck of mistakes. */
+  review: ReviewDeck;
+  /** The Review session in progress (or just finished). */
+  reviewRun?: DeckRun;
+  /** Today's Daily Drill + completed days (streak, calendar). */
+  daily: DailyState;
+  /** Earned badges (id → unix ms). */
+  badges: EarnedBadges;
 }

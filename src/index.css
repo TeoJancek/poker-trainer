@@ -1,5 +1,10 @@
 @import 'tailwindcss';
 
+/* ══════════════════════════════════════════════════════════════════════════
+   Preflop design system — tokens, motion and shared component styles.
+   Docs: src/design/README.md · Components: src/design/index.ts
+   ══════════════════════════════════════════════════════════════════════════ */
+
 /* Two-column trainer layout on desktops and landscape tablets. */
 @custom-variant wide {
   @media (min-width: 1024px) and (min-height: 521px), (min-width: 768px) and (orientation: landscape) and (min-height: 521px) {
@@ -18,43 +23,148 @@
     @slot;
   }
 }
+/* Only devices with a real hover (mouse/trackpad) — avoids sticky hover on touch. */
+@custom-variant can-hover {
+  @media (hover: hover) and (pointer: fine) {
+    @slot;
+  }
+}
 
 @theme {
   --font-sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 
-  --color-bg: #0d0f0e;
-  --color-surface: #141816;
-  --color-surface-2: #1a1f1c;
-  --color-surface-3: #222824;
+  /* ── Background layers (darkest → lightest) ───────────────────────────── */
+  --color-bg-deep: #090b0a; /* behind everything, e.g. focus mode / overlays */
+  --color-bg: #0d0f0e; /* app background */
+  --color-surface: #141816; /* cards / panels */
+  --color-surface-2: #1a1f1c; /* tiles inside cards, inputs, secondary buttons */
+  --color-surface-3: #222824; /* tracks, hovered tiles, selected segments */
+  --color-surface-elevated: #1c221f; /* sheets, tooltips, popovers */
+  --color-overlay: rgb(0 0 0 / 0.62);
+
+  /* ── Borders ───────────────────────────────────────────────────────────── */
   --color-line: #262d29;
   --color-line-strong: #343c37;
-  --color-ink: #eef3f0;
-  --color-muted: #8b958f;
-  --color-faint: #5c6660;
+  --color-line-subtle: #1d2320;
 
+  /* ── Text. AA on bg, surface, surface-2 and surface-3 (see README). ──── */
+  --color-ink: #eef3f0; /* primary — 13.4–17.1:1 */
+  --color-muted: #a1aba5; /* secondary — 6.4–8.1:1 */
+  --color-faint: #87918b; /* tertiary / captions — 4.6–5.9:1 (was #5c6660, 3.2:1) */
+  --color-fg: var(--color-ink);
+  --color-fg-secondary: var(--color-muted);
+  --color-fg-muted: var(--color-faint);
+  /* Non-text only (decorative strokes, disabled glyph outlines): 3.2:1 on bg. */
+  --color-dim: #5c6660;
+
+  /* ── Brand accent ─────────────────────────────────────────────────────── */
   --color-mint: #3ee6a8;
   --color-mint-strong: #22d394;
-  --color-mint-ink: #04140d;
+  --color-mint-ink: #04140d; /* text on mint — 11.8:1 */
+  --color-mint-soft: color-mix(in oklab, #3ee6a8 13%, transparent);
 
-  /* action colours (also used by the range grid) */
+  /* ── Semantic colours: base (text/icon on dark), -soft (tinted bg), -line (tinted border), on- (text on solid) ── */
+  --color-success: #43d68a;
+  --color-success-soft: color-mix(in oklab, #43d68a 14%, transparent);
+  --color-success-line: color-mix(in oklab, #43d68a 34%, transparent);
+  --color-on-success: #04140d;
+
+  --color-warning: #f3b33d;
+  --color-warning-soft: color-mix(in oklab, #f3b33d 14%, transparent);
+  --color-warning-line: color-mix(in oklab, #f3b33d 34%, transparent);
+  --color-on-warning: #1a1203;
+
+  --color-danger: #f26b6b;
+  --color-danger-soft: color-mix(in oklab, #f26b6b 14%, transparent);
+  --color-danger-line: color-mix(in oklab, #f26b6b 36%, transparent);
+  --color-on-danger: #1f0707;
+
+  --color-info: #5ea8ff;
+  --color-info-soft: color-mix(in oklab, #5ea8ff 14%, transparent);
+  --color-info-line: color-mix(in oklab, #5ea8ff 34%, transparent);
+  --color-on-info: #04101f;
+
+  /* Legacy result names (Correct / Mixed / Mistake) — kept for older screens. */
+  --color-good: #3ee6a8;
+  --color-warn: #f3b33d;
+  --color-bad: #f26b6b;
+
+  /* action colours (also used by the range grid) — keep in sync with ACTION_COLORS in theme.ts */
   --color-act-raise: #f0643c;
   --color-act-allin: #c4283f;
   --color-act-call: #27b866;
   --color-act-check: #3d5a73;
   --color-act-fold: #2b322e;
 
-  --color-good: #3ee6a8;
-  --color-warn: #f3b33d;
-  --color-bad: #f05252;
+  /* streak flame */
+  --color-flame: #ff9f2e;
+  --color-flame-hot: #ff6a3d;
 
   --color-felt: #0f5132;
   --color-felt-dark: #0a3a24;
   --color-rail: #1b1410;
 
+  /* ── Type scale: text-display / title / heading / body / caption (+ stat, eyebrow utility) ── */
+  --text-display: clamp(2.5rem, 2rem + 2.4vw, 3.5rem);
+  --text-display--line-height: 1.02;
+  --text-display--letter-spacing: -0.035em;
+  --text-display--font-weight: 750;
+  --text-title: clamp(1.625rem, 1.45rem + 0.8vw, 2rem);
+  --text-title--line-height: 1.12;
+  --text-title--letter-spacing: -0.022em;
+  --text-title--font-weight: 700;
+  --text-heading: 1.0625rem;
+  --text-heading--line-height: 1.3;
+  --text-heading--letter-spacing: -0.01em;
+  --text-heading--font-weight: 650;
+  --text-body: 0.9375rem;
+  --text-body--line-height: 1.55;
+  --text-caption: 0.8125rem;
+  --text-caption--line-height: 1.4;
+  --text-caption--font-weight: 500;
+  --text-stat: 1.625rem;
+  --text-stat--line-height: 1.1;
+  --text-stat--letter-spacing: -0.025em;
+  --text-stat--font-weight: 700;
+
+  /* ── Radii (Tailwind defaults sm/md/lg/xl/2xl/3xl stay as-is) ──────────── */
+  --radius-control: 0.875rem; /* chips, small buttons, inputs */
+  --radius-tile: 1rem; /* tiles inside cards, buttons */
+  --radius-card: 1.5rem; /* cards / panels */
+  --radius-hero: 1.75rem; /* hero cards */
+
+  /* ── Shadows & glows ──────────────────────────────────────────────────── */
+  --shadow-card: inset 0 1px 0 0 rgb(255 255 255 / 0.035), 0 12px 32px -20px rgb(0 0 0 / 0.85);
+  --shadow-raised: inset 0 1px 0 0 rgb(255 255 255 / 0.05), 0 24px 60px -24px rgb(0 0 0 / 0.9);
+  --shadow-glow: 0 0 0 1px rgb(62 230 168 / 0.28), 0 12px 40px -12px rgb(62 230 168 / 0.45);
+  --shadow-glow-sm: 0 8px 30px -12px rgb(62 230 168 / 0.5);
+  --shadow-glow-warning: 0 10px 36px -12px rgb(255 159 46 / 0.55);
+  --shadow-glow-danger: 0 10px 36px -12px rgb(242 107 107 / 0.45);
+
+  /* ── Motion ───────────────────────────────────────────────────────────── */
+  --ease-snappy: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
   --animate-deal: deal 260ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
   --animate-slide-up: slide-up 240ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
   --animate-pop: pop 200ms ease-out both;
   --animate-fade: fade 200ms ease-out both;
+  --animate-fade-in: fade 200ms ease-out both;
+  --animate-scale-in: scale-in 200ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-slide-in-right: slide-in-right 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-slide-in-left: slide-in-left 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-correct: correct-pulse 250ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-wrong: wrong-shake 250ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+  --animate-mixed: mixed-pulse 250ms ease-out both;
+  --animate-progress: progress-fill 700ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-reveal: reveal 560ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-flame: flame-flicker 2.6s ease-in-out infinite;
+  --animate-shimmer: shimmer 1.4s linear infinite;
+  --animate-line-draw: line-draw 900ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-ring-fill: ring-fill 900ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-confetti: confetti-fall var(--confetti-dur, 1100ms) cubic-bezier(0.2, 0.6, 0.35, 1) both;
+  --animate-glow-burst: glow-burst 900ms ease-out both;
 
   @keyframes deal {
     from {
@@ -76,6 +186,26 @@
       transform: translateY(0);
     }
   }
+  @keyframes slide-in-right {
+    from {
+      opacity: 0;
+      transform: translateX(24px);
+    }
+    to {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+  @keyframes slide-in-left {
+    from {
+      opacity: 0;
+      transform: translateX(-24px);
+    }
+    to {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
   @keyframes pop {
     0% {
       transform: scale(0.85);
@@ -86,6 +216,16 @@
       opacity: 1;
     }
   }
+  @keyframes scale-in {
+    from {
+      opacity: 0;
+      transform: scale(0.96);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
   @keyframes fade {
     from {
       opacity: 0;
@@ -94,6 +234,138 @@
       opacity: 1;
     }
   }
+  /* "Haptic" feedback — subtle, ~250ms, never needed to read the result (an icon + label always says it). */
+  @keyframes correct-pulse {
+    0% {
+      box-shadow: 0 0 0 0 rgb(62 230 168 / 0.6);
+      transform: scale(1);
+    }
+    40% {
+      transform: scale(1.012);
+    }
+    100% {
+      box-shadow: 0 0 0 12px rgb(62 230 168 / 0);
+      transform: scale(1);
+    }
+  }
+  @keyframes mixed-pulse {
+    0% {
+      box-shadow: 0 0 0 0 rgb(243 179 61 / 0.55);
+    }
+    100% {
+      box-shadow: 0 0 0 10px rgb(243 179 61 / 0);
+    }
+  }
+  @keyframes wrong-shake {
+    0%,
+    100% {
+      transform: translateX(0);
+      box-shadow: 0 0 0 0 rgb(242 107 107 / 0);
+    }
+    15% {
+      box-shadow: 0 0 0 2px rgb(242 107 107 / 0.55);
+    }
+    20% {
+      transform: translateX(-5px);
+    }
+    40% {
+      transform: translateX(4px);
+    }
+    60% {
+      transform: translateX(-3px);
+    }
+    80% {
+      transform: translateX(2px);
+      box-shadow: 0 0 0 6px rgb(242 107 107 / 0);
+    }
+  }
+  @keyframes progress-fill {
+    from {
+      transform: scaleX(0);
+    }
+    to {
+      transform: scaleX(1);
+    }
+  }
+  @keyframes reveal {
+    from {
+      opacity: 0;
+      transform: translateY(12px) scale(0.96);
+      filter: blur(6px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+      filter: none;
+    }
+  }
+  @keyframes flame-flicker {
+    0%,
+    100% {
+      transform: scale(1) rotate(0deg);
+    }
+    30% {
+      transform: scale(1.04, 0.97) rotate(-1.5deg);
+    }
+    60% {
+      transform: scale(0.98, 1.03) rotate(1.2deg);
+    }
+  }
+  @keyframes shimmer {
+    from {
+      background-position: 150% 0;
+    }
+    to {
+      background-position: -50% 0;
+    }
+  }
+  @keyframes line-draw {
+    from {
+      stroke-dashoffset: 1;
+    }
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+  @keyframes ring-fill {
+    from {
+      stroke-dashoffset: var(--ring-from);
+    }
+  }
+  @keyframes confetti-fall {
+    0% {
+      opacity: 0;
+      transform: translate3d(0, 0, 0) rotate(0deg) scale(0.6);
+    }
+    12% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+      transform: translate3d(var(--confetti-x, 0px), var(--confetti-y, 160px), 0) rotate(var(--confetti-r, 360deg)) scale(1);
+    }
+  }
+  @keyframes glow-burst {
+    0% {
+      opacity: 0;
+      transform: scale(0.5);
+    }
+    35% {
+      opacity: 0.9;
+    }
+    100% {
+      opacity: 0;
+      transform: scale(1.5);
+    }
+  }
+}
+
+:root {
+  /* Durations — use with `duration-(--dur-fast)` or the plain duration-150/200/250 utilities. */
+  --dur-fast: 150ms;
+  --dur-base: 200ms;
+  --dur-slow: 250ms;
+  color-scheme: dark;
 }
 
 @layer base {
@@ -102,10 +374,13 @@
     color: var(--color-ink);
     -webkit-text-size-adjust: 100%;
     -webkit-tap-highlight-color: transparent;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
   body {
     min-height: 100dvh;
-    font-feature-settings: 'cv11', 'ss01', 'tnum';
+    /* No global 'tnum': in Inter it also widens hyphens ("3 - bet"). Stats opt in with `tabular` / `num`. */
+    font-feature-settings: 'cv11', 'ss01';
     overscroll-behavior-y: none;
   }
   button {
@@ -118,6 +393,9 @@
   :focus-visible {
     outline: 2px solid var(--color-mint);
     outline-offset: 2px;
+  }
+  ::selection {
+    background: rgb(62 230 168 / 0.3);
   }
 }
 
@@ -132,12 +410,296 @@
   padding-right: max(env(safe-area-inset-right), 1rem);
 }
 
+/* Numbers in stats: equal-width digits, so values don't jiggle as they change. */
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
+@utility num {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+/* Small uppercase section label ("QUICK DRILLS"). */
+@utility eyebrow {
+  font-size: 0.75rem;
+  line-height: 1.25;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+/* Extends the tap area of a small control to ≥ 44px without changing its look (needs position: relative). */
+@utility hit-44 {
+  &::before {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
+}
+
+/* ── Shared component styles (layer `components`, so any utility class on an element wins) ── */
+@layer components {
+  /* Buttons ---------------------------------------------------------------- */
+  .ds-btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border: 1px solid transparent;
+    border-radius: var(--radius-tile);
+    font-weight: 650;
+    letter-spacing: -0.005em;
+    white-space: nowrap;
+    user-select: none;
+    -webkit-user-select: none;
+    text-decoration: none;
+    transition-property: transform, scale, background-color, border-color, color, box-shadow, opacity;
+    transition-duration: var(--dur-fast);
+    transition-timing-function: var(--ease-snappy);
+  }
+  .ds-btn:active:not(:disabled):not([aria-disabled='true']) {
+    scale: 0.98;
+  }
+  .ds-btn:disabled,
+  .ds-btn[aria-disabled='true'] {
+    opacity: 0.4;
+    cursor: default;
+  }
+  .ds-btn[aria-busy='true'] {
+    opacity: 0.75;
+  }
+  .ds-btn-icon {
+    display: inline-flex;
+    flex-shrink: 0;
+  }
+  .ds-btn-icon > svg {
+    width: 1.2em;
+    height: 1.2em;
+  }
+  .ds-btn-sm {
+    height: 2.5rem;
+    padding-inline: 0.875rem;
+    font-size: 0.875rem;
+    border-radius: var(--radius-control);
+  }
+  /* sm buttons are 40px tall; the invisible hit area takes them to 44px. */
+  .ds-btn-sm::before {
+    content: '';
+    position: absolute;
+    inset: -2px 0;
+  }
+  .ds-btn-md {
+    height: 3rem;
+    padding-inline: 1.25rem;
+    font-size: 0.9375rem;
+  }
+  .ds-btn-lg {
+    height: 3.5rem;
+    padding-inline: 1.5rem;
+    font-size: 1rem;
+  }
+  .ds-btn-icon-only.ds-btn-sm {
+    width: 2.5rem;
+    padding-inline: 0;
+  }
+  .ds-btn-icon-only.ds-btn-md {
+    width: 3rem;
+    padding-inline: 0;
+  }
+  .ds-btn-icon-only.ds-btn-lg {
+    width: 3.5rem;
+    padding-inline: 0;
+  }
+  .ds-btn-block {
+    width: 100%;
+  }
+
+  .ds-btn-primary {
+    background-color: var(--color-mint);
+    color: var(--color-mint-ink);
+    box-shadow: var(--shadow-glow-sm);
+  }
+  .ds-btn-secondary {
+    background-color: var(--color-surface-2);
+    border-color: var(--color-line);
+    color: var(--color-ink);
+  }
+  .ds-btn-ghost {
+    background-color: transparent;
+    color: var(--color-muted);
+  }
+  .ds-btn-danger {
+    background-color: var(--color-danger-soft);
+    border-color: var(--color-danger-line);
+    color: var(--color-danger);
+  }
+  .ds-btn-subtle {
+    background-color: var(--color-mint-soft);
+    border-color: color-mix(in oklab, var(--color-mint) 22%, transparent);
+    color: var(--color-mint);
+  }
+  @media (hover: hover) {
+    .ds-btn-primary:hover:not(:disabled) {
+      background-color: var(--color-mint-strong);
+    }
+    .ds-btn-secondary:hover:not(:disabled) {
+      background-color: var(--color-surface-3);
+      border-color: var(--color-line-strong);
+    }
+    .ds-btn-ghost:hover:not(:disabled) {
+      background-color: var(--color-surface-2);
+      color: var(--color-ink);
+    }
+    .ds-btn-danger:hover:not(:disabled) {
+      background-color: color-mix(in oklab, var(--color-danger) 22%, transparent);
+    }
+    .ds-btn-subtle:hover:not(:disabled) {
+      background-color: color-mix(in oklab, var(--color-mint) 19%, transparent);
+    }
+  }
+  .ds-btn-primary:active:not(:disabled) {
+    background-color: var(--color-mint-strong);
+  }
+
+  /* Cards ------------------------------------------------------------------ */
+  .ds-card {
+    position: relative;
+    border-radius: var(--radius-card);
+    border: 1px solid var(--color-line);
+    background-color: var(--color-surface);
+    box-shadow: var(--shadow-card);
+  }
+  .ds-card-pad-sm {
+    padding: 0.875rem;
+  }
+  .ds-card-pad-md {
+    padding: 1rem;
+  }
+  .ds-card-pad-lg {
+    padding: 1.25rem;
+  }
+  @media (min-width: 640px) {
+    .ds-card-pad-md {
+      padding: 1.25rem;
+    }
+    .ds-card-pad-lg {
+      padding: 1.75rem;
+    }
+  }
+  .ds-card-raised {
+    background-color: var(--color-surface-2);
+  }
+  .ds-card-accent {
+    border-color: color-mix(in oklab, var(--color-mint) 26%, var(--color-line));
+    background:
+      radial-gradient(120% 120% at 100% 0%, rgb(62 230 168 / 0.14), transparent 55%),
+      var(--color-surface);
+  }
+  .ds-card-success {
+    border-color: var(--color-success-line);
+    background: linear-gradient(var(--color-success-soft), var(--color-success-soft)), var(--color-surface);
+  }
+  .ds-card-warning {
+    border-color: var(--color-warning-line);
+    background: linear-gradient(var(--color-warning-soft), var(--color-warning-soft)), var(--color-surface);
+  }
+  .ds-card-danger {
+    border-color: var(--color-danger-line);
+    background: linear-gradient(var(--color-danger-soft), var(--color-danger-soft)), var(--color-surface);
+  }
+  .ds-card-info {
+    border-color: var(--color-info-line);
+    background: linear-gradient(var(--color-info-soft), var(--color-info-soft)), var(--color-surface);
+  }
+  .ds-card-interactive {
+    display: block;
+    width: 100%;
+    text-align: left;
+    color: inherit;
+    text-decoration: none;
+    transition-property: transform, scale, background-color, border-color, box-shadow;
+    transition-duration: var(--dur-fast);
+    transition-timing-function: var(--ease-snappy);
+  }
+  @media (hover: hover) {
+    .ds-card-interactive:hover {
+      border-color: var(--color-line-strong);
+      box-shadow: var(--shadow-raised);
+    }
+    .ds-card-interactive.ds-card-accent:hover {
+      border-color: color-mix(in oklab, var(--color-mint) 45%, var(--color-line));
+    }
+  }
+  .ds-card-interactive:active {
+    scale: 0.985;
+  }
+
+  /* Chips ------------------------------------------------------------------ */
+  .ds-chip {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    height: 2.5rem;
+    min-width: 3rem;
+    padding-inline: 0.875rem;
+    border-radius: var(--radius-control);
+    border: 1px solid var(--color-line);
+    background-color: var(--color-surface-2);
+    color: var(--color-muted);
+    font-size: 0.875rem;
+    font-weight: 600;
+    transition-property: scale, background-color, border-color, color;
+    transition-duration: var(--dur-fast);
+    transition-timing-function: var(--ease-snappy);
+  }
+  .ds-chip::before {
+    content: '';
+    position: absolute;
+    inset: -2px 0;
+  }
+  .ds-chip:active {
+    scale: 0.97;
+  }
+  @media (hover: hover) {
+    .ds-chip:hover {
+      color: var(--color-ink);
+      border-color: var(--color-line-strong);
+    }
+  }
+  .ds-chip[aria-pressed='true'],
+  .ds-chip[aria-checked='true'] {
+    border-color: color-mix(in oklab, var(--color-mint) 60%, transparent);
+    background-color: var(--color-mint-soft);
+    color: var(--color-mint);
+  }
+
+  /* Skeleton shimmer ------------------------------------------------------- */
+  .ds-skeleton {
+    background-color: var(--color-surface-2);
+    background-image: linear-gradient(90deg, transparent 0%, rgb(255 255 255 / 0.045) 50%, transparent 100%);
+    background-size: 200% 100%;
+    background-repeat: no-repeat;
+    animation: var(--animate-shimmer);
+  }
+}
+
+/* Reduced motion: animations and transitions finish instantly (every animation ends in its
+   visible state, so nothing depends on motion to appear). Infinite loops run once. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 1ms !important;
+    transition-delay: 0ms !important;
+    scroll-behavior: auto !important;
   }
 }
 

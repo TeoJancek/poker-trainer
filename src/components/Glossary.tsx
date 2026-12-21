@@ -1,22 +1,38 @@
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { GLOSSARY, SPOT_TYPE_TERMS, getTerm, type GlossaryTerm } from '../learn/glossary';
 import { SPOT_TYPE_DESCRIPTIONS, SPOT_TYPE_LABELS, type SpotType } from '../poker/spots';
-import { ChevronLeftIcon } from './icons';
+import { ChevronLeftIcon, ChevronRightIcon } from './icons';
 import { Sheet } from './Sheet';
 import { cx } from './theme';
 
-export function TermCard({ term, highlight, compact }: { term: GlossaryTerm; highlight?: boolean; compact?: boolean }) {
+export function TermCard({
+  term,
+  highlight,
+  compact,
+  className,
+  style,
+}: {
+  term: GlossaryTerm;
+  highlight?: boolean;
+  compact?: boolean;
+  className?: string;
+  style?: CSSProperties;
+}) {
   return (
     <div
       id={`term-${term.id}`}
+      style={style}
       className={cx(
-        'scroll-mt-20 border',
-        compact ? 'rounded-2xl border-transparent bg-surface-2 p-3.5' : 'rounded-3xl bg-surface p-4 sm:p-5',
-        highlight ? 'border-mint/60 ring-1 ring-mint/40' : !compact && 'border-line',
+        className,
+        'scroll-mt-20 border transition-[border-color,box-shadow] duration-200',
+        compact ? 'rounded-tile border-transparent bg-surface-2 p-3.5' : 'rounded-card bg-surface p-4 shadow-card sm:p-5',
+        highlight
+          ? 'border-mint/60 shadow-[0_0_0_1px_rgb(62_230_168/0.4),0_10px_30px_-16px_rgb(62_230_168/0.5)]'
+          : !compact && 'border-line',
       )}
     >
-      <dt className={cx('font-bold', compact ? 'font-semibold' : 'text-[17px]')}>{term.term}</dt>
-      <dd className={cx('mt-1 leading-relaxed text-muted', compact ? 'text-sm' : 'text-[15px]')}>{term.definition}</dd>
+      <dt className={cx(compact ? 'font-semibold' : 'text-heading', highlight && 'text-mint')}>{term.term}</dt>
+      <dd className={cx('mt-1 text-muted', compact ? 'text-sm leading-relaxed' : 'text-body')}>{term.definition}</dd>
     </div>
   );
 }
@@ -43,7 +59,11 @@ export function SpotInfoSheet({ type, onClose }: { type: SpotType; onClose: () =
         title="Glossary"
         onClose={onClose}
         headerAction={
-          <button type="button" onClick={() => setFull(false)} className="-ml-2 mb-1 inline-flex h-8 items-center gap-1 rounded-lg px-2 text-sm font-semibold text-muted hover:text-ink">
+          <button
+            type="button"
+            onClick={() => setFull(false)}
+            className="relative hit-44 -ml-2 mb-1 inline-flex h-9 items-center gap-1 rounded-lg px-2 text-sm font-semibold text-muted transition-colors duration-150 hover:text-ink"
+          >
             <ChevronLeftIcon width={16} height={16} /> {SPOT_TYPE_LABELS[type]}
           </button>
         }
@@ -64,8 +84,12 @@ export function SpotInfoSheet({ type, onClose }: { type: SpotType; onClose: () =
           <TermCard key={t.id} term={t} compact />
         ))}
       </dl>
-      <button type="button" onClick={() => setFull(true)} className="mt-4 text-sm font-semibold text-mint hover:underline">
-        Open the full glossary →
+      <button
+        type="button"
+        onClick={() => setFull(true)}
+        className="relative hit-44 mt-4 inline-flex items-center gap-1 text-sm font-semibold text-mint transition-colors duration-150 hover:text-mint-strong"
+      >
+        Open the full glossary <ChevronRightIcon width={16} height={16} strokeWidth={2.2} />
       </button>
     </Sheet>
   );

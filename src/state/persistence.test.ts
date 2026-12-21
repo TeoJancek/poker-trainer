@@ -78,7 +78,7 @@ const v1Data = (settings: Record<string, unknown>) => ({
 });
 
 describe('persistence', () => {
-  it('round-trips v3 data (quiz in progress, trainer session) through export/import', () => {
+  it('round-trips v4 data (quiz in progress, trainer session) through export/import', () => {
     const data = sample();
     expect(parseAppData(JSON.parse(exportPayload(data)))).toEqual(data);
   });
@@ -97,7 +97,7 @@ describe('persistence', () => {
 
   it('rejects files that are not progress files', () => {
     expect(() => parseAppData([])).toThrow();
-    expect(() => parseAppData({ version: 4, history: [] })).toThrow();
+    expect(() => parseAppData({ version: 5, history: [] })).toThrow();
     expect(() => parseAppData({ version: 1 })).toThrow();
   });
 
@@ -112,7 +112,7 @@ describe('migration from v1', () => {
 
   it('keeps history, rating, streak and settings, and adds the new fields', () => {
     const migrated = parseAppData(v1Data(fullV1));
-    expect(migrated.version).toBe(3);
+    expect(migrated.version).toBe(4);
     expect(migrated.history).toHaveLength(1);
     expect(migrated.history[0].spotId).toBe('vsOpen:BTN:CO');
     expect(migrated.rating).toBe(1100);
@@ -134,7 +134,7 @@ describe('migration from v1', () => {
   it('reads the legacy storage key when there is no v2 data yet', () => {
     const store: Record<string, string> = { [LEGACY_STORAGE_KEYS[0]]: JSON.stringify(v1Data(fullV1)) };
     const loaded = loadFromStorage({ getItem: (k) => store[k] ?? null });
-    expect(loaded.version).toBe(3);
+    expect(loaded.version).toBe(4);
     expect(loaded.rating).toBe(1100);
   });
 
@@ -159,7 +159,7 @@ describe('migration from v2', () => {
 
   it('keeps lesson scores, history, rating and settings; starts with no quiz or session in progress', () => {
     const migrated = parseAppData(v2);
-    expect(migrated.version).toBe(3);
+    expect(migrated.version).toBe(4);
     expect(migrated.lessons).toEqual(v2.lessons);
     expect(migrated.history[0]).toMatchObject({ source: 'lesson', lessonId: 'rfi' });
     expect(migrated.rating).toBe(1180);
@@ -190,5 +190,101 @@ describe('saved trainer sessions', () => {
     const many = Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`k${i}`, snapshot(`k${i}`, i)]));
     const data = parseAppData({ version: 3, history: [], trainer: many });
     expect(Object.keys(data.trainer).sort()).toEqual(['k3', 'k4', 'k5', 'k6', 'k7', 'k8']);
+  });
+});
+
+describe('migration to v4 (the coach)', () => {
+  const DAY = 86_400_000;
+  const now = new Date(2026, 11, 21, 12).getTime();
+  const rec = (id: string, ts: number, extra: Record<string, unknown> = {}) => ({
+    id, ts, spotId: 'bbDefense:BB:BTN', spotType: 'bbDefense', hero: 'BB', villain: 'BTN', hand: 'K5s', action: 'fold', result: 'mistake', ratingDelta: -5, ...extra,
+  });
+  const v3 = {
+    version: 3,
+    settings: { ...DEFAULT_SETTINGS, mode: 'advanced' },
+    rating: 1234.5,
+    bestStreak: 21,
+    lessons: { rfi: { bestScore: 5, attempts: 2, lastPlayed: 9 } },
+    quizzes: { rfi: advanceRun(answerRun(createQuizRun(getLesson('rfi')!, seededRandom(2), 3), { result: 'correct', action: 'raise', ratingDelta: 1 }), 4) },
+    trainer: { mixed: snapshot('mixed', 9) },
+    history: [
+      rec('old', now - 30 * DAY),
+      rec('a', now - 2 * DAY),
+      rec('b', now - DAY), // same spot + hand as "a": one card
+      rec('c', now - DAY, { spotId: 'RFI:BTN', spotType: 'RFI', hero: 'BTN', villain: undefined, hand: 'Q8o', action: 'raise', result: 'correct' }),
+      rec('d', now - 1000, { spotId: 'RFI:CO', spotType: 'RFI', hero: 'CO', villain: undefined, hand: 'K8o', action: 'raise' }),
+    ],
+  };
+
+  it('keeps history, rating, streaks, lesson scores, quiz and trainer resume state', () => {
+    const m = parseAppData(JSON.parse(JSON.stringify(v3)), now);
+    expect(m.version).toBe(4);
+    expect(m.history.map((r) => r.id)).toEqual(['old', 'a', 'b', 'c', 'd']);
+    expect(m.rating).toBe(1234.5);
+    expect(m.bestStreak).toBe(21);
+    expect(m.lessons).toEqual(v3.lessons);
+    expect(m.quizzes.rfi.position).toBe(1);
+    expect(m.trainer.mixed.hand).toBe('A5s');
+    expect(m.settings.mode).toBe('advanced');
+    expect(m.reports).toEqual([]);
+    expect(m.daily).toEqual({ days: {} });
+    expect(m.badges).toEqual({});
+    expect(m.checkup).toBeUndefined();
+  });
+
+  it('seeds the review deck with recent distinct mistakes, due today', () => {
+    const m = parseAppData(v3, now);
+    expect(Object.keys(m.review.cards).sort()).toEqual(['RFI:CO|K8o', 'bbDefense:BB:BTN|K5s']);
+    expect(Object.values(m.review.cards).every((c) => c.due === '2026-12-21' && c.step === 0)).toBe(true);
+  });
+
+  it('round-trips v4 coach data through export/import', () => {
+    const data: AppData = {
+      ...defaultData(),
+      history: [rec('x', now, { source: 'checkup', checkupId: 'c1' }) as never],
+      checkup: {
+        id: 'c1', kind: 'quick', scope: 'core', startedAt: 1, updatedAt: 2,
+        items: [{ spotId: 'RFI:CO', hand: 'K8o', cards: [{ rank: 'K', suit: 's' }, { rank: '8', suit: 'h' }] }, { spotId: 'RFI:BTN', hand: 'Q8o', cards: [{ rank: 'Q', suit: 's' }, { rank: '8', suit: 'h' }] }],
+        answers: [{ action: 'raise', result: 'mistake', ratingDelta: -4, ts: 2 }],
+      },
+      reports: [
+        {
+          id: 'r1', createdAt: 5, date: '2026-12-20', checkupId: 'c0', kind: 'full', scope: 'core', reliability: 'normal', checkupHands: 60, score: 71,
+          overallAccuracy: 72, trainingHands: 12, verdict: 'Solid.', notEnoughData: false,
+          leaks: [{
+            id: 'handGroup=suitedKingQueen|spotType=bbDefense', filter: { spotType: 'bbDefense', handGroup: 'suitedKingQueen' }, severity: 'big', severityScore: 3,
+            direction: 'tooTight', mixed: true, title: 'Suited kings', sentence: 'You fold…', hands: 9, accuracy: 33, gap: 39, correctCount: 3,
+            examples: [{ spotId: 'bbDefense:BB:BTN', hand: 'K5s', action: 'fold', result: 'mistake' }],
+            drill: { spotTypes: ['bbDefense'], positions: [], hands: ['K5s', 'K4s'] }, lessonId: 'bb-defense',
+          }],
+          strengths: [{ id: 'handGroup=pairBig', filter: { handGroup: 'pairBig' }, title: 'Big pairs', sentence: 'Great.', hands: 10, accuracy: 100 }],
+          slices: [{ key: 'spotType=RFI', filter: { spotType: 'RFI' }, hands: 15, checkupHands: 15, trainingHands: 0, score: 12, accuracy: 80, directions: { tooTight: 1, tooLoose: 2, tooPassive: 0, tooAggressive: 0 }, cost: 1.2 }],
+        },
+      ],
+      review: { retired: 3, cards: { 'RFI:CO|K8o': { id: 'RFI:CO|K8o', spotId: 'RFI:CO', hand: 'K8o', step: 2, due: '2026-12-25', addedAt: 1, lastReviewedAt: 4, lapses: 1, reviews: 3 } } },
+      reviewRun: {
+        id: 'rv', kind: 'review', date: '2026-12-21', position: 0, finished: false, startedAt: 1, updatedAt: 1, answers: [],
+        items: [{ spotId: 'RFI:CO', hand: 'K8o', cards: [{ rank: 'K', suit: 's' }, { rank: '8', suit: 'h' }], origin: 'review', reviewCardId: 'RFI:CO|K8o' }],
+      },
+      daily: {
+        run: {
+          id: 'd', kind: 'daily', date: '2026-12-21', position: 0, finished: false, startedAt: 1, updatedAt: 2,
+          answers: [{ action: 'fold', result: 'correct', ratingDelta: 1, ts: 2 }],
+          items: [{ spotId: 'RFI:BTN', hand: 'Q8o', cards: [{ rank: 'Q', suit: 's' }, { rank: '8', suit: 'h' }], origin: 'leak', target: 'BTN opens', leakId: 'l1' }],
+        },
+        days: { '2026-12-20': { score: 8, total: 10, completedAt: 3, summary: '8/10' } },
+      },
+      badges: { firstCheckup: 5, hands100: 6 },
+    };
+    expect(parseAppData(JSON.parse(exportPayload(data)), now)).toEqual(data);
+  });
+
+  it('drops broken coach data instead of failing the whole file', () => {
+    const m = parseAppData({ version: 4, history: [], checkup: { id: 'x', kind: 'full', items: [{ spotId: 'nope' }], answers: [] }, reports: [{ id: 1 }], review: { cards: { a: { spotId: 'RFI:CO', hand: 'ZZ', due: '2026-01-01' } } }, daily: { days: { bad: {}, '2026-12-01': { score: 9, total: 10 } } }, badges: { firstCheckup: 1, fake: 2 } }, now);
+    expect(m.checkup).toBeUndefined();
+    expect(m.reports).toEqual([]);
+    expect(m.review.cards).toEqual({});
+    expect(Object.keys(m.daily.days)).toEqual(['2026-12-01']);
+    expect(m.badges).toEqual({ firstCheckup: 1 });
   });
 });

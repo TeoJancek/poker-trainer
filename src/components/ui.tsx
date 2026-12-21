@@ -1,14 +1,17 @@
+/**
+ * Legacy UI API used by the older screens. Every component here is a thin wrapper over the
+ * design system (src/design), so old and new screens look the same. New code: import from
+ * '../design' directly.
+ */
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import { Button as DSButton, LinkButton as DSLinkButton, type ButtonVariant } from '../design/Button';
+import { Card } from '../design/Card';
+import { Chip as DSChip, SegmentedControl, Switch } from '../design/Controls';
+import { ProgressBar } from '../design/Progress';
+import { StatTile as DSStatTile } from '../design/StatTile';
 import { cx } from './theme';
 
-type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
-
-const VARIANTS: Record<Variant, string> = {
-  primary: 'bg-mint text-mint-ink hover:bg-mint-strong shadow-[0_8px_30px_-12px] shadow-mint/50',
-  secondary: 'bg-surface-2 text-ink border border-line hover:border-line-strong hover:bg-surface-3',
-  ghost: 'text-muted hover:text-ink hover:bg-surface-2',
-  danger: 'bg-bad/10 text-bad border border-bad/30 hover:bg-bad/20',
-};
+type Variant = Exclude<ButtonVariant, 'subtle'>;
 
 export function Button({
   variant = 'secondary',
@@ -16,20 +19,7 @@ export function Button({
   className,
   ...props
 }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: 'sm' | 'md' | 'lg' }) {
-  return (
-    <button
-      type="button"
-      className={cx(
-        'inline-flex select-none items-center justify-center gap-2 rounded-2xl font-semibold transition active:scale-[0.98] disabled:opacity-40',
-        size === 'sm' && 'h-9 px-3 text-sm',
-        size === 'md' && 'h-12 px-5 text-[15px]',
-        size === 'lg' && 'h-14 px-6 text-base',
-        VARIANTS[variant],
-        className,
-      )}
-      {...props}
-    />
-  );
+  return <DSButton variant={variant} size={size} className={className} {...props} />;
 }
 
 export function LinkButton({
@@ -43,28 +33,22 @@ export function LinkButton({
   className?: string;
   children: ReactNode;
 }) {
+  // Older call sites set their own height/padding via className (which wins over the size styles).
   return (
-    <a
-      href={href}
-      className={cx(
-        'inline-flex select-none items-center justify-center gap-2 rounded-2xl font-semibold transition active:scale-[0.98]',
-        VARIANTS[variant],
-        className,
-      )}
-    >
+    <DSLinkButton href={href} variant={variant} size="md" className={className}>
       {children}
-    </a>
+    </DSLinkButton>
   );
 }
 
 export function Panel({ className, children }: { className?: string; children: ReactNode }) {
-  return <section className={cx('rounded-3xl border border-line bg-surface p-4 sm:p-5', className)}>{children}</section>;
+  return <Card className={className}>{children}</Card>;
 }
 
 export function SectionTitle({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
     <div className="mb-3 flex items-center justify-between gap-3">
-      <h2 className="text-[13px] font-semibold uppercase tracking-[0.08em] text-muted">{children}</h2>
+      <h2 className="eyebrow text-muted">{children}</h2>
       {action}
     </div>
   );
@@ -82,18 +66,9 @@ export function Chip({
   className?: string;
 }) {
   return (
-    <button
-      type="button"
-      aria-pressed={active}
-      onClick={onClick}
-      className={cx(
-        'h-10 min-w-12 rounded-xl border px-3.5 text-sm font-semibold transition active:scale-[0.97]',
-        active ? 'border-mint/60 bg-mint/12 text-mint' : 'border-line bg-surface-2 text-muted hover:text-ink',
-        className,
-      )}
-    >
+    <DSChip selected={active} onClick={onClick} className={className}>
       {children}
-    </button>
+    </DSChip>
   );
 }
 
@@ -106,47 +81,11 @@ export function Segmented<T extends string>({
   options: { value: T; label: string }[];
   onChange: (value: T) => void;
 }) {
-  return (
-    <div className="inline-flex w-full rounded-2xl border border-line bg-surface-2 p-1">
-      {options.map((o) => (
-        <button
-          key={o.value}
-          type="button"
-          aria-pressed={o.value === value}
-          onClick={() => onChange(o.value)}
-          className={cx(
-            'h-10 flex-1 rounded-xl px-3 text-sm font-semibold transition',
-            o.value === value ? 'bg-surface-3 text-ink shadow-sm' : 'text-muted hover:text-ink',
-          )}
-        >
-          {o.label}
-        </button>
-      ))}
-    </div>
-  );
+  return <SegmentedControl value={value} options={options} onChange={onChange} />;
 }
 
 export function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      onClick={() => onChange(!checked)}
-      className={cx(
-        'relative h-8 w-14 shrink-0 rounded-full border transition',
-        checked ? 'border-mint/60 bg-mint/80' : 'border-line bg-surface-3',
-      )}
-    >
-      <span
-        className={cx(
-          'absolute top-1 left-1 size-[22px] rounded-full bg-white shadow transition-transform',
-          checked && 'translate-x-6',
-        )}
-      />
-    </button>
-  );
+  return <Switch checked={checked} onChange={onChange} label={label} />;
 }
 
 export function StatTile({
@@ -160,13 +99,7 @@ export function StatTile({
   hint?: ReactNode;
   accent?: boolean;
 }) {
-  return (
-    <div className="rounded-2xl border border-line bg-surface-2 px-4 py-3">
-      <div className="text-xs font-medium text-muted">{label}</div>
-      <div className={cx('mt-1 text-2xl font-bold tabular-nums tracking-tight', accent && 'text-mint')}>{value}</div>
-      {hint && <div className="mt-0.5 text-xs text-faint">{hint}</div>}
-    </div>
-  );
+  return <DSStatTile label={label} value={value} hint={hint} tone={accent ? 'mint' : undefined} />;
 }
 
 export function Kbd({ children }: { children: ReactNode }) {
@@ -177,11 +110,6 @@ export function Kbd({ children }: { children: ReactNode }) {
   );
 }
 
-export function AccuracyBar({ value }: { value: number }) {
-  const color = value >= 85 ? 'bg-good' : value >= 65 ? 'bg-warn' : 'bg-bad';
-  return (
-    <div className="h-2 w-full overflow-hidden rounded-full bg-surface-3">
-      <div className={cx('h-full rounded-full transition-all', color)} style={{ width: `${Math.max(2, value)}%` }} />
-    </div>
-  );
+export function AccuracyBar({ value, className }: { value: number; className?: string }) {
+  return <ProgressBar value={value} tone="auto" minVisible={2} label={`Accuracy ${Math.round(value)}%`} className={cx(className)} />;
 }

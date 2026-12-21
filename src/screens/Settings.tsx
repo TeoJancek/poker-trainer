@@ -2,7 +2,21 @@ import { useRef, useState, type ChangeEvent } from 'react';
 import { PageHeader } from '../components/AppShell';
 import { ModePicker } from '../components/ModePicker';
 import { PlayingCard } from '../components/PlayingCard';
-import { Button, Chip, Panel, SectionTitle, Segmented, Toggle } from '../components/ui';
+import {
+  Badge,
+  Button,
+  Card,
+  Chip,
+  SectionHeader,
+  SegmentedControl,
+  Switch,
+  CheckCircleIcon,
+  AlertCircleIcon,
+  DownloadIcon,
+  UploadIcon,
+  TrashIcon,
+  type IconComponent,
+} from '../design';
 import type { DealingMode } from '../poker/dealer';
 import { POSITIONS, type Position } from '../poker/positions';
 import { ADVANCED_SPOT_TYPES, CORE_SPOT_TYPES, SPOT_TYPES, SPOT_TYPE_LABELS, type SpotType } from '../poker/spots';
@@ -22,9 +36,22 @@ export function SettingsScreen() {
 
   const allTypes = settings.spotTypes.length === SPOT_TYPES.length;
   const lessonCount = Object.keys(data.lessons).length;
+  const saved: { label: string; value: number }[] = [
+    { label: 'hands', value: data.history.length },
+    {
+      label: data.reports.length === 1 ? 'checkup' : 'checkups',
+      value: data.reports.length,
+    },
+    { label: 'review cards', value: Object.keys(data.review.cards).length },
+    { label: 'drill days', value: Object.keys(data.daily.days).length },
+    { label: lessonCount === 1 ? 'lesson' : 'lessons', value: lessonCount },
+    { label: 'badges', value: Object.keys(data.badges).length },
+  ];
 
   const onExport = () => {
-    const blob = new Blob([exportPayload(getAppData())], { type: 'application/json' });
+    const blob = new Blob([exportPayload(getAppData())], {
+      type: 'application/json',
+    });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -33,7 +60,10 @@ export function SettingsScreen() {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    setMessage({ ok: true, text: `Exported ${getAppData().history.length} hands.` });
+    setMessage({
+      ok: true,
+      text: `Exported ${getAppData().history.length} hands.`,
+    });
   };
 
   const onImport = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -42,19 +72,30 @@ export function SettingsScreen() {
     if (!file) return;
     try {
       const imported = parseAppData(JSON.parse(await file.text()));
+      const checkups = imported.reports.length;
       const ok = window.confirm(
-        `Import ${imported.history.length} hands (rating ${Math.round(imported.rating)})?\n\nThis REPLACES the progress on this device.`,
+        `Import ${imported.history.length} hands, ${checkups} ${checkups === 1 ? 'checkup' : 'checkups'} and ${Object.keys(imported.review.cards).length} review cards (rating ${Math.round(imported.rating)})?\n\nThis REPLACES the progress on this device.`,
       );
       if (!ok) return;
       replaceAll(imported);
-      setMessage({ ok: true, text: `Imported ${imported.history.length} hands.` });
+      setMessage({
+        ok: true,
+        text: `Imported ${imported.history.length} hands and ${checkups} ${checkups === 1 ? 'checkup' : 'checkups'}.`,
+      });
     } catch (err) {
-      setMessage({ ok: false, text: `Import failed: ${err instanceof Error ? err.message : 'invalid file'}` });
+      setMessage({
+        ok: false,
+        text: `Import failed: ${err instanceof Error ? err.message : 'invalid file'}`,
+      });
     }
   };
 
   const onReset = () => {
-    if (window.confirm('Reset all progress (history, rating, streaks, lessons)? Settings are kept. This cannot be undone.')) {
+    if (
+      window.confirm(
+        'Reset all progress — history, rating, streaks, lessons, checkups, review deck, daily drill and badges? Settings are kept. This cannot be undone.',
+      )
+    ) {
       resetProgress();
       setMessage({ ok: true, text: 'Progress reset.' });
     }
@@ -64,8 +105,8 @@ export function SettingsScreen() {
     <div className="space-y-5">
       <PageHeader title="Settings" />
 
-      <Panel className="space-y-5">
-        <SectionTitle>Training mode — “Start training”</SectionTitle>
+      <Card className="space-y-5">
+        <SectionHeader title="Training mode" subtitle="Used by “Start training” on Home." className="mb-0" />
         <ModePicker value={settings.mode} />
 
         {settings.mode === 'custom' ? (
@@ -73,15 +114,17 @@ export function SettingsScreen() {
             <div>
               <div className="mb-2 text-sm font-semibold">Spot types</div>
               <div className="flex flex-wrap gap-2">
-                <Chip active={allTypes} onClick={() => updateSettings({ spotTypes: [...SPOT_TYPES] })}>
+                <Chip selected={allTypes} onClick={() => updateSettings({ spotTypes: [...SPOT_TYPES] })}>
                   Mixed (all)
                 </Chip>
                 {[CORE_SPOT_TYPES, ADVANCED_SPOT_TYPES].flat().map((t) => (
                   <Chip
                     key={t}
-                    active={!allTypes && settings.spotTypes.includes(t)}
+                    selected={!allTypes && settings.spotTypes.includes(t)}
                     onClick={() =>
-                      updateSettings({ spotTypes: allTypes ? [t] : toggle<SpotType>(settings.spotTypes, t) })
+                      updateSettings({
+                        spotTypes: allTypes ? [t] : toggle<SpotType>(settings.spotTypes, t),
+                      })
                     }
                   >
                     {SPOT_TYPE_LABELS[t]}
@@ -93,12 +136,20 @@ export function SettingsScreen() {
               <div className="mb-2 text-sm font-semibold">Your positions</div>
               <div className="flex flex-wrap gap-2">
                 {POSITIONS.map((p) => (
-                  <Chip key={p} active={settings.positions.includes(p)} onClick={() => updateSettings({ positions: toggle<Position>(settings.positions, p) })}>
+                  <Chip
+                    key={p}
+                    selected={settings.positions.includes(p)}
+                    onClick={() =>
+                      updateSettings({
+                        positions: toggle<Position>(settings.positions, p),
+                      })
+                    }
+                  >
                     {p}
                   </Chip>
                 ))}
               </div>
-              <p className="mt-2 text-xs text-faint">
+              <p className="mt-2 text-caption text-faint">
                 Only spots where you are in one of these seats are dealt (the BB only appears in BB spots).
               </p>
             </div>
@@ -106,7 +157,11 @@ export function SettingsScreen() {
         ) : (
           <p className="text-sm text-muted">
             Choose{' '}
-            <button type="button" className="font-semibold text-mint hover:underline" onClick={() => updateSettings({ mode: 'custom' })}>
+            <button
+              type="button"
+              className="relative hit-44 font-semibold text-mint underline-offset-2 hover:underline"
+              onClick={() => updateSettings({ mode: 'custom' })}
+            >
               Custom
             </button>{' '}
             to pick spot types and positions yourself.
@@ -115,7 +170,8 @@ export function SettingsScreen() {
 
         <div>
           <div className="mb-2 text-sm font-semibold">Dealing</div>
-          <Segmented<DealingMode>
+          <SegmentedControl<DealingMode>
+            label="Dealing"
             value={settings.dealing}
             onChange={(dealing) => updateSettings({ dealing })}
             options={[
@@ -123,72 +179,110 @@ export function SettingsScreen() {
               { value: 'realistic', label: 'Realistic random' },
             ]}
           />
-          <p className="mt-2 text-xs text-faint">
+          <p className="mt-2 text-caption text-faint">
             {settings.dealing === 'close'
               ? 'Borderline and mixed hands come up much more often than obvious folds and premiums.'
               : 'Hands are dealt exactly as often as in a real game.'}{' '}
             Used by Standard, Custom, quick drills and lessons; Beginner and Advanced always focus on close decisions.
           </p>
         </div>
-      </Panel>
+      </Card>
 
-      <Panel>
-        <SectionTitle>Learn</SectionTitle>
-        <div className="flex items-center justify-between gap-4">
-          <div>
-            <div className="font-semibold">Unlock all lessons</div>
-            <div className="text-sm text-muted">Skip ahead without passing each quiz first.</div>
-          </div>
-          <Toggle label="Unlock all lessons" checked={settings.unlockAllLessons} onChange={(unlockAllLessons) => updateSettings({ unlockAllLessons })} />
-        </div>
-      </Panel>
-
-      <Panel>
-        <SectionTitle>Display</SectionTitle>
-        <div className="flex items-center justify-between gap-4">
-          <div>
-            <div className="font-semibold">4-colour deck</div>
-            <div className="text-sm text-muted">Blue diamonds, green clubs.</div>
-          </div>
-          <div className="flex items-center gap-4">
-            <div className="hidden gap-1.5 sm:flex">
-              {(['s', 'h', 'd', 'c'] as const).map((suit, i) => (
-                <PlayingCard key={`${suit}${settings.fourColorDeck}`} size="sm" card={{ rank: 'A', suit }} fourColor={settings.fourColorDeck} index={i % 2} />
-              ))}
+      <div className="grid gap-5 md:grid-cols-2">
+        <Card>
+          <SectionHeader title="Learn" />
+          <div className="flex min-h-14 items-center justify-between gap-4">
+            <div>
+              <div className="font-semibold">Unlock all lessons</div>
+              <div className="text-caption text-muted">Skip ahead without passing each quiz first.</div>
             </div>
-            <Toggle label="4-colour deck" checked={settings.fourColorDeck} onChange={(fourColorDeck) => updateSettings({ fourColorDeck })} />
+            <Switch
+              label="Unlock all lessons"
+              checked={settings.unlockAllLessons}
+              onChange={(unlockAllLessons) => updateSettings({ unlockAllLessons })}
+            />
           </div>
-        </div>
-      </Panel>
+        </Card>
 
-      <Panel className="space-y-4">
-        <SectionTitle>Progress</SectionTitle>
+        <Card>
+          <SectionHeader title="Display" />
+          <div className="flex min-h-14 items-center justify-between gap-4">
+            <div>
+              <div className="font-semibold">4-colour deck</div>
+              <div className="text-caption text-muted">Blue diamonds, green clubs.</div>
+            </div>
+            <div className="flex items-center gap-4">
+              <div className="hidden gap-1.5 sm:flex">
+                {(['s', 'h', 'd', 'c'] as const).map((suit, i) => (
+                  <PlayingCard
+                    key={`${suit}${settings.fourColorDeck}`}
+                    size="sm"
+                    card={{ rank: 'A', suit }}
+                    fourColor={settings.fourColorDeck}
+                    index={i % 2}
+                  />
+                ))}
+              </div>
+              <Switch
+                label="4-colour deck"
+                checked={settings.fourColorDeck}
+                onChange={(fourColorDeck) => updateSettings({ fourColorDeck })}
+              />
+            </div>
+          </div>
+        </Card>
+      </div>
+
+      <Card className="space-y-4">
+        <SectionHeader title="Your progress" className="mb-0" />
         <p className="text-sm text-muted">
-          Progress is saved on this device ({data.history.length} hands, {lessonCount} {lessonCount === 1 ? 'lesson' : 'lessons'} played).
-          Export it to a file and import it on your other devices.
+          Everything is saved on this device — hands, rating and streaks, lesson scores, checkups and leak reports, the review deck, the
+          Daily Drill calendar and badges. Export it to a file and import it on your other devices (older export files still work).
         </p>
+        <ul className="flex flex-wrap gap-2" aria-label="Saved on this device">
+          {saved.map((x) => (
+            <li key={x.label}>
+              <Badge tone={x.value > 0 ? 'mint' : 'neutral'} size="sm">
+                <span className="font-bold">{x.value.toLocaleString()}</span> {x.label}
+              </Badge>
+            </li>
+          ))}
+        </ul>
         <div className="grid gap-2.5 sm:grid-cols-3">
-          <Button onClick={onExport}>Export progress</Button>
-          <Button onClick={() => fileRef.current?.click()}>Import progress</Button>
-          <Button variant="danger" onClick={onReset}>
+          <Button onClick={onExport} leadingIcon={<DownloadIcon />}>
+            Export progress
+          </Button>
+          <Button onClick={() => fileRef.current?.click()} leadingIcon={<UploadIcon />}>
+            Import progress
+          </Button>
+          <Button variant="danger" onClick={onReset} leadingIcon={<TrashIcon />}>
             Reset progress
           </Button>
         </div>
-        <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={onImport} />
-        {message && (
-          <p className={message.ok ? 'text-sm text-good' : 'text-sm text-bad'} role="status">
-            {message.text}
-          </p>
-        )}
-      </Panel>
-
-      <Panel>
-        <SectionTitle>About</SectionTitle>
-        <p className="text-sm leading-relaxed text-muted">
-          6-max No-Limit Hold’em cash, 100bb stacks, 2.5bb opens (3bb from the SB). The ranges are simplified approximations of
-          GTO-style charts, not solver output — the limper, squeeze and 4-bet ranges especially. Install the app from your browser’s share / install menu to use it offline.
+        <p className="text-caption text-faint">
+          Reset clears history, rating, streaks, lessons, checkups, review deck, daily drill and badges. Settings are kept.
         </p>
-      </Panel>
+        <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={onImport} />
+        {message && <StatusLine ok={message.ok} text={message.text} />}
+      </Card>
+
+      <Card>
+        <SectionHeader title="About" />
+        <p className="text-sm leading-relaxed text-muted">
+          6-max No-Limit Hold’em cash, 100bb stacks, 2.5bb opens (3bb from the SB). The ranges are simplified approximations of GTO-style
+          charts, not solver output — the limper, squeeze and 4-bet ranges especially. Install the app from your browser’s share / install
+          menu to use it offline.
+        </p>
+      </Card>
     </div>
+  );
+}
+
+function StatusLine({ ok, text }: { ok: boolean; text: string }) {
+  const Icon: IconComponent = ok ? CheckCircleIcon : AlertCircleIcon;
+  return (
+    <p role="status" className={`flex animate-fade-in items-center gap-2 text-sm font-semibold ${ok ? 'text-success' : 'text-danger'}`}>
+      <Icon width={18} height={18} /> {text}
+    </p>
   );
 }

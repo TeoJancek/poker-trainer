@@ -34,6 +34,8 @@ export function isPureHand(spot: Spot, hand: HandClass): boolean {
 export interface DealOptions {
   /** Only deal clear-cut hands (Beginner mode). */
   pureOnly?: boolean;
+  /** Only deal these hand classes (e.g. a leak's hand group). */
+  hands?: readonly HandClass[];
 }
 
 /**
@@ -75,6 +77,7 @@ export function handWeights(spot: Spot, mode: DealingMode, options: DealOptions 
     let w = combos(hand);
     if (entryRange) w *= entryRange[hand].raise / 100;
     if (options.pureOnly && !isPureHand(spot, hand)) w = 0;
+    if (options.hands && !options.hands.includes(hand)) w = 0;
     if (mode === 'close') w *= closeness(spot, hand);
     if (w > 0) weights.set(hand, w);
   }
@@ -109,6 +112,12 @@ export function deal(
   options: DealOptions = {},
 ): Deal {
   if (spots.length === 0) throw new Error('No spots selected');
+  // With a hand filter some spots may have nothing to deal (e.g. 72o vs a 3-bet): skip those.
+  if (options.hands || options.pureOnly) {
+    const dealable = spots.filter((s) => handWeights(s, mode, options).size > 0);
+    if (dealable.length) spots = dealable;
+    else if (options.hands) return deal(spots, mode, random, { ...options, hands: undefined });
+  }
   const types = [...new Set(spots.map((s) => s.type))] as SpotType[];
   const type = types[Math.floor(random() * types.length)];
   const ofType = spots.filter((s) => s.type === type);

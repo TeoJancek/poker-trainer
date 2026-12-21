@@ -5,12 +5,17 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActionButtons, ACTION_KEYS } from './ActionBar';
 import { FeedbackPanel, ResultBadge, type AnswerInfo } from './FeedbackPanel';
+import { useIsFocusMode } from './focus';
 import { SpotInfoSheet } from './Glossary';
-import { ArrowRightIcon, InfoIcon, TargetIcon } from './icons';
+import { ArrowRightIcon, CheckIcon, EyeOffIcon, InfoIcon, TargetIcon } from './icons';
 import { PlayingCard } from './PlayingCard';
 import { PokerTable } from './PokerTable';
 import { isModalOpen } from './Sheet';
+import { cx } from './theme';
 import { Kbd } from './ui';
+import { RESULT_META, IconBadge } from '../design/Badge';
+import { Button } from '../design/Button';
+import { ResultFeedback } from '../design/Feedback';
 import type { Card, HandClass } from '../poker/cards';
 import { frequencyText } from '../poker/grading';
 import { describeAction, SPOT_TYPE_LABELS, type ActionKind, type Spot } from '../poker/spots';
@@ -41,6 +46,8 @@ export interface HandQuestionProps {
   simple?: boolean;
   /** Lesson quizzes: "Remember from the lesson: …" line in the feedback. */
   remember?: string;
+  /** Checkup: no feedback is ever shown — no result colours, animations or panel (the wide-screen placeholder says so). */
+  blind?: boolean;
 }
 
 export function HandQuestion({
@@ -57,23 +64,34 @@ export function HandQuestion({
   fourColor,
   simple,
   remember,
+  blind,
 }: HandQuestionProps) {
   const [infoOpen, setInfoOpen] = useState(false);
   const feedbackRef = useRef<HTMLDivElement>(null);
+  const nextRef = useRef<HTMLButtonElement>(null);
   const answered = answer !== null;
+  const focus = useIsFocusMode();
 
-  // Phones/portrait: bring the feedback into view after answering.
+  // Focus "Next" once answered — without letting the browser scroll it into view (autoFocus did,
+  // and on short landscape screens that pushed the cards half off the top).
+  // Phones/portrait: then bring the feedback into view.
   const firstRender = useRef(true);
   useEffect(() => {
-    // (not on mount: a resumed, already-answered hand should open at the top)
+    if (answered) nextRef.current?.focus({ preventScroll: true });
+    // (no scroll on mount: a resumed, already-answered hand should open at the top)
     if (firstRender.current) {
       firstRender.current = false;
       return;
     }
-    if (answered && !isWide()) {
-      requestAnimationFrame(() => feedbackRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    if (answered && !blind && !isWide()) {
+      requestAnimationFrame(() =>
+        feedbackRef.current?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'start',
+        }),
+      );
     }
-  }, [answered]);
+  }, [answered, blind]);
 
   // Keyboard shortcuts: F / C / R / A to act, Space / Enter / N for next. Paused while a sheet is open.
   useEffect(() => {
@@ -98,35 +116,46 @@ export function HandQuestion({
     return () => window.removeEventListener('keydown', onKey);
   }, [answered, onAnswer, onNext, spot]);
 
+  const showResult = answer !== null && !blind;
+  const isOwnLabel = label !== SPOT_TYPE_LABELS[spot.type];
+  // Sticky decision bar: sits on the phone tab bar, or on the screen edge when navigation is hidden (checkup).
+  const stickyBottom = focus
+    ? 'bottom-0 pb-[max(12px,env(safe-area-inset-bottom))]'
+    : 'bottom-[calc(63px+env(safe-area-inset-bottom))] pb-3';
+
   return (
     <div className="trainer-grid pt-4 topnav:pt-6 short:pt-3">
-      <div className="[grid-area:head] flex items-start justify-between gap-3">
+      <div key={`head-${dealKey}`} className="[grid-area:head] flex animate-fade-in items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
-            {label !== SPOT_TYPE_LABELS[spot.type] && (
-              <span className="rounded-full bg-mint/12 px-2.5 py-1 text-mint short:hidden">{label}</span>
+          <div className="flex flex-wrap items-center gap-2 text-caption font-semibold">
+            {isOwnLabel && (
+              <span className="inline-flex h-7 items-center rounded-full bg-mint-soft px-2.5 text-mint short:hidden">{label}</span>
             )}
             <button
               type="button"
               onClick={() => setInfoOpen(true)}
               aria-label={`What is ${SPOT_TYPE_LABELS[spot.type]}?`}
-              className={
-                label !== SPOT_TYPE_LABELS[spot.type]
-                  ? 'inline-flex items-center gap-1 rounded-full bg-surface-2 px-2.5 py-1 text-muted transition hover:text-ink'
-                  : 'inline-flex items-center gap-1 rounded-full bg-mint/12 px-2.5 py-1 text-mint transition hover:bg-mint/20'
-              }
+              className={cx(
+                'relative hit-44 inline-flex h-7 items-center gap-1 rounded-full px-2.5 transition-colors duration-150',
+                isOwnLabel ? 'bg-surface-2 text-muted can-hover:hover:text-ink' : 'bg-mint-soft text-mint can-hover:hover:bg-mint/20',
+              )}
             >
               {SPOT_TYPE_LABELS[spot.type]}
               <InfoIcon width={14} height={14} strokeWidth={2.2} />
             </button>
           </div>
-          <h1 className="mt-2 truncate text-xl font-bold tracking-tight sm:text-2xl short:mt-0 short:text-lg">{spot.title}</h1>
-          <p className="text-sm text-muted">{describeAction(spot)}</p>
+          <h1 className="mt-2 line-clamp-2 text-[1.375rem] leading-tight font-bold tracking-[-0.02em] sm:text-2xl short:mt-1 short:text-lg">
+            {spot.title}
+          </h1>
+          <p className="mt-0.5 text-caption text-muted">{describeAction(spot)}</p>
         </div>
         <div className="shrink-0 text-right">{headerRight}</div>
       </div>
 
-      <div className="[grid-area:table] -mx-2 mt-1 [--table-max-h:38vh] sm:mx-0 wide:[--table-max-h:46vh] short:sticky short:top-14 short:mx-0 short:mt-0 short:[--table-max-h:calc(100dvh-72px)]">
+      <div
+        key={`table-${dealKey}`}
+        className="[grid-area:table] -mx-2 mt-1 animate-fade-in [--table-max-h:38vh] sm:mx-0 wide:[--table-max-h:46vh] short:sticky short:top-14 short:mx-0 short:mt-0 short:[--table-max-h:calc(100dvh-72px)]"
+      >
         <PokerTable spot={spot} />
       </div>
 
@@ -136,29 +165,46 @@ export function HandQuestion({
             <PlayingCard key={`${dealKey}-${i}`} card={card} index={i} fourColor={fourColor} />
           ))}
         </div>
-        <div className="mt-3 text-center text-sm font-semibold text-muted short:mt-2">
-          You are <span className="text-mint">{spot.hero}</span> with <span className="text-ink">{hand}</span>
+        <div className="mt-3 text-center text-caption font-semibold text-muted short:mt-2">
+          You are <span className="text-mint">{spot.hero}</span> with <span className="text-ink tabular">{hand}</span>
         </div>
       </div>
 
       {/* Decision bar — sticky above the tab bar on phones (portrait) */}
-      <div className="[grid-area:decide] sticky bottom-[calc(64px+env(safe-area-inset-bottom))] z-30 -mx-4 mt-4 border-t border-line/60 bg-bg/90 px-4 pt-3 pb-3 backdrop-blur-xl topnav:bottom-0 topnav:pb-[max(12px,env(safe-area-inset-bottom))] wide:static wide:mx-0 wide:border-0 wide:bg-transparent wide:px-0 wide:pt-1 wide:backdrop-blur-none short:static short:mx-0 short:mt-3 short:border-0 short:bg-transparent short:px-0 short:pt-0 short:backdrop-blur-none">
+      <div
+        className={cx(
+          '[grid-area:decide] sticky z-30 -mx-4 mt-4 border-t border-line/60 bg-bg/90 px-4 pt-3 backdrop-blur-xl backdrop-saturate-150',
+          stickyBottom,
+          'topnav:bottom-0 topnav:pb-[max(12px,env(safe-area-inset-bottom))] wide:static wide:mx-0 wide:border-0 wide:bg-transparent wide:px-0 wide:pt-1 wide:pb-0 wide:backdrop-blur-none short:static short:mx-0 short:mt-3 short:border-0 short:bg-transparent short:px-0 short:pt-0 short:pb-0 short:backdrop-blur-none',
+        )}
+      >
         {answer ? (
-          <div className="animate-fade space-y-2.5">
-            <div className="flex items-center justify-between gap-2 wide:hidden">
-              <ResultBadge result={answer.result} compact />
-              <span className="truncate text-sm font-semibold text-muted">{frequencyText(spot, answer.freqs)}</span>
+          <ResultFeedback result={showResult ? answer.result : null} trigger={dealKey} className="animate-fade-in rounded-tile">
+            <div className="space-y-2.5">
+              {showResult ? (
+                <div className="flex items-center justify-between gap-2 wide:hidden">
+                  <ResultBadge result={answer.result} compact />
+                  <span className="truncate text-sm font-semibold text-muted tabular">{frequencyText(spot, answer.freqs)}</span>
+                </div>
+              ) : (
+                <div className="flex items-center justify-center gap-1.5 text-caption font-semibold text-muted">
+                  <CheckIcon width={15} height={15} strokeWidth={2.4} className="text-mint" /> Answer saved
+                </div>
+              )}
+              <Button
+                variant="primary"
+                size="lg"
+                fullWidth
+                ref={nextRef}
+                onClick={onNext}
+                className="h-16 text-[17px] font-bold sm:h-[68px] short:h-14"
+                trailingIcon={<ArrowRightIcon strokeWidth={2.4} />}
+              >
+                {nextLabel}
+                <Kbd>Space</Kbd>
+              </Button>
             </div>
-            <button
-              type="button"
-              onClick={onNext}
-              autoFocus
-              className="flex h-16 w-full items-center justify-center gap-2 rounded-2xl bg-mint text-[17px] font-bold text-mint-ink shadow-[0_10px_30px_-12px] shadow-mint/60 transition hover:bg-mint-strong active:scale-[0.99] sm:h-[68px] short:h-14"
-            >
-              {nextLabel} <ArrowRightIcon width={20} height={20} strokeWidth={2.4} />
-              <Kbd>Space</Kbd>
-            </button>
-          </div>
+          </ResultFeedback>
         ) : (
           <ActionButtons spot={spot} onAction={onAnswer} />
         )}
@@ -166,29 +212,37 @@ export function HandQuestion({
 
       {/* Feedback: right column (wide), below (portrait), under the decision (short landscape) */}
       <div ref={feedbackRef} className="[grid-area:feedback] mt-4 scroll-mt-4 wide:mt-0 short:scroll-mt-16">
-        {answer ? (
+        {showResult ? (
           <FeedbackPanel key={dealKey} spot={spot} hand={hand} answer={answer} simple={simple} remember={remember} />
         ) : (
-          <div className="hidden min-h-[420px] flex-col items-center justify-center rounded-3xl border border-dashed border-line p-8 text-center wide:flex">
-            <TargetIcon width={40} height={40} className="text-faint" />
-            <p className="mt-4 text-lg font-semibold">What’s your play?</p>
-            <p className="mt-1 max-w-xs text-sm text-muted">
-              Choose an action to see the correct frequencies, why, and the full range for this spot.
+          <div className="hidden min-h-[420px] flex-col items-center justify-center rounded-card border border-dashed border-line-strong/70 bg-surface/40 p-8 text-center wide:flex">
+            <IconBadge icon={blind ? EyeOffIcon : TargetIcon} tone={blind ? 'neutral' : 'mint'} size="lg" />
+            <p className="mt-4 text-heading">{blind ? (answer ? 'Answer saved' : 'What’s your play?') : 'What’s your play?'}</p>
+            <p className="mt-1 max-w-xs text-caption text-muted">
+              {blind
+                ? 'No answers during the checkup — play it like a real hand. Your leak report comes at the end.'
+                : 'Choose an action to see the correct frequencies, why, and the full range for this spot.'}
             </p>
-            <div className="mt-5 flex flex-wrap justify-center gap-2 text-xs text-muted [@media(hover:none)]:hidden">
+            <div className="mt-5 flex flex-wrap justify-center gap-2 text-caption text-muted [@media(hover:none)]:hidden">
               {spot.actions.map((a) => (
-                <span key={a.kind} className="rounded-lg border border-line px-2 py-1">
+                <span key={a.kind} className="rounded-lg border border-line bg-surface-2 px-2 py-1">
                   <b className="text-ink">{ACTION_KEYS[a.kind]}</b> {a.label}
                 </span>
               ))}
-              <span className="rounded-lg border border-line px-2 py-1">
-                <b className="text-ink">Space</b> Next
-              </span>
+              {!blind && (
+                <span className="rounded-lg border border-line bg-surface-2 px-2 py-1">
+                  <b className="text-ink">Space</b> Next
+                </span>
+              )}
             </div>
           </div>
         )}
       </div>
-      {answer && <span className="sr-only" aria-live="polite">{answer.result}</span>}
+      {showResult && (
+        <span className="sr-only" aria-live="polite">
+          {RESULT_META[answer.result].label}
+        </span>
+      )}
       {infoOpen && <SpotInfoSheet type={spot.type} onClose={() => setInfoOpen(false)} />}
     </div>
   );

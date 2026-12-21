@@ -71,15 +71,27 @@ export function RichText({ text, className }: { text: string; className?: string
     }
     flush();
   });
-  return <div className={cx('space-y-3.5 text-[15.5px] leading-relaxed text-ink/85', className)}>{blocks}</div>;
+  return <div className={cx('space-y-3.5 text-[15.5px] leading-[1.65] text-ink/85', className)}>{blocks}</div>;
 }
 
 // ───────────────────────────── Diagrams ─────────────────────────────
 
 const ANATOMY = {
-  pair: { color: '#2b7d61', label: 'Pairs', detail: '13 hands · 6 combos each' },
-  suited: { color: '#2d5f94', label: 'Suited', detail: '78 hands · 4 combos each' },
-  offsuit: { color: '#3b4440', label: 'Offsuit', detail: '78 hands · 12 combos each' },
+  pair: {
+    color: '#2b7d61',
+    label: 'Pairs',
+    detail: '13 hands · 6 combos each',
+  },
+  suited: {
+    color: '#2d5f94',
+    label: 'Suited',
+    detail: '78 hands · 4 combos each',
+  },
+  offsuit: {
+    color: '#3b4440',
+    label: 'Offsuit',
+    detail: '78 hands · 12 combos each',
+  },
 } as const;
 
 /** The 13×13 grid coloured by hand type (pairs / suited / offsuit). */
@@ -103,10 +115,14 @@ export function GridAnatomy() {
   }
   return (
     <div>
-      <div className="@container grid select-none grid-cols-13 gap-[2px] sm:gap-[3px]" role="img" aria-label="Hand grid: pairs on the diagonal, suited hands above it, offsuit hands below it">
+      <div
+        className="@container grid select-none grid-cols-13 gap-[2px] sm:gap-[3px]"
+        role="img"
+        aria-label="Hand grid: pairs on the diagonal, suited hands above it, offsuit hands below it"
+      >
         {cells}
       </div>
-      <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5 text-xs text-muted">
+      <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5 text-caption text-muted">
         {Object.values(ANATOMY).map((a) => (
           <span key={a.label} className="inline-flex items-center gap-1.5">
             <span className="size-3 rounded-[3px]" style={{ background: a.color }} />
@@ -122,21 +138,49 @@ const bb = (n: number) => `${formatBb(n)}bb`;
 
 /** The sizes used by the trainer, computed from the same functions that build the spots. */
 const SIZE_ROWS: { action: string; rule: string; example: string }[] = [
-  { action: 'Open', rule: `${bb(openSize('BTN'))} (${bb(openSize('SB'))} from the SB)`, example: `BTN opens ${bb(openSize('BTN'))}` },
-  { action: '3-bet', rule: '3x in position · 10bb from the blinds', example: `BTN vs CO: ${bb(threeBetSize('CO', 'BTN'))}` },
-  { action: '4-bet', rule: '~2.2x in position · ~2.5x out of position', example: `CO vs BTN 3-bet: ${bb(fourBetSize('CO', 'BTN'))}` },
+  {
+    action: 'Open',
+    rule: `${bb(openSize('BTN'))} (${bb(openSize('SB'))} from the SB)`,
+    example: `BTN opens ${bb(openSize('BTN'))}`,
+  },
+  {
+    action: '3-bet',
+    rule: '3x in position · 10bb from the blinds',
+    example: `BTN vs CO: ${bb(threeBetSize('CO', 'BTN'))}`,
+  },
+  {
+    action: '4-bet',
+    rule: '~2.2x in position · ~2.5x out of position',
+    example: `CO vs BTN 3-bet: ${bb(fourBetSize('CO', 'BTN'))}`,
+  },
   { action: '5-bet', rule: 'All-in', example: bb(ALL_IN) },
-  { action: 'Iso-raise', rule: '3.5bb + 1bb per extra limper (+1bb from the SB)', example: `BTN vs 2 limpers: ${bb(isoRaiseSize('BTN', 2))}` },
-  { action: 'BB raise vs limps', rule: '4bb + 1bb per extra limper', example: `vs 1 limper: ${bb(bbRaiseVsLimpSize(1))}` },
-  { action: 'Squeeze', rule: 'Normal 3-bet + one open per caller', example: `BTN vs open + call: ${bb(squeezeSize('CO', 'BTN', 1))}` },
-  { action: 'Cold 4-bet', rule: '~2.5x the 3-bet in position · ~2.8x out of position', example: `BB vs BTN 3-bet: ${bb(cold4BetSize('CO', 'BTN', 'BB'))}` },
+  {
+    action: 'Iso-raise',
+    rule: '3.5bb + 1bb per extra limper (+1bb from the SB)',
+    example: `BTN vs 2 limpers: ${bb(isoRaiseSize('BTN', 2))}`,
+  },
+  {
+    action: 'BB raise vs limps',
+    rule: '4bb + 1bb per extra limper',
+    example: `vs 1 limper: ${bb(bbRaiseVsLimpSize(1))}`,
+  },
+  {
+    action: 'Squeeze',
+    rule: 'Normal 3-bet + one open per caller',
+    example: `BTN vs open + call: ${bb(squeezeSize('CO', 'BTN', 1))}`,
+  },
+  {
+    action: 'Cold 4-bet',
+    rule: '~2.5x the 3-bet in position · ~2.8x out of position',
+    example: `BB vs BTN 3-bet: ${bb(cold4BetSize('CO', 'BTN', 'BB'))}`,
+  },
 ];
 
 export function SizesTable() {
   return (
-    <div className="overflow-hidden rounded-2xl border border-line">
+    <div className="overflow-hidden rounded-tile border border-line">
       <table className="w-full text-left text-sm">
-        <thead className="bg-surface-2 text-xs uppercase tracking-[0.06em] text-muted">
+        <thead className="eyebrow bg-surface-2 text-muted">
           <tr>
             <th className="px-3 py-2.5 font-semibold">Action</th>
             <th className="px-3 py-2.5 font-semibold">Size</th>
@@ -149,9 +193,9 @@ export function SizesTable() {
               <td className="px-3 py-2.5 font-semibold whitespace-nowrap">{r.action}</td>
               <td className="px-3 py-2.5 text-ink/85">
                 {r.rule}
-                <div className="mt-0.5 text-xs text-muted sm:hidden">{r.example}</div>
+                <div className="mt-0.5 text-caption text-muted sm:hidden">{r.example}</div>
               </td>
-              <td className="hidden px-3 py-2.5 whitespace-nowrap text-muted tabular-nums sm:table-cell">{r.example}</td>
+              <td className="hidden px-3 py-2.5 whitespace-nowrap text-muted sm:table-cell">{r.example}</td>
             </tr>
           ))}
         </tbody>
@@ -162,9 +206,9 @@ export function SizesTable() {
 
 function Figure({ caption, children }: { caption?: string; children: ReactNode }) {
   return (
-    <figure className="rounded-3xl border border-line bg-surface p-4 sm:p-5">
+    <figure className="ds-card ds-card-pad-md animate-fade-in">
       {children}
-      {caption && <figcaption className="mt-3 text-sm text-muted">{caption}</figcaption>}
+      {caption && <figcaption className="mt-3 text-caption text-muted">{caption}</figcaption>}
     </figure>
   );
 }
@@ -179,7 +223,7 @@ export function LessonVisualView({ visual }: { visual: LessonVisual }) {
           <div className="[--table-max-h:34vh]">
             <PokerTable spot={spot} />
           </div>
-          <p className="mt-1 text-center text-sm font-semibold text-muted">{describeAction(spot)}</p>
+          <p className="mt-1 text-center text-caption font-semibold text-muted">{describeAction(spot)}</p>
         </Figure>
       );
     }
@@ -192,7 +236,7 @@ export function LessonVisualView({ visual }: { visual: LessonVisual }) {
           <div className={cx('grid gap-4', spots.length > 1 && 'sm:grid-cols-2 lg:grid-cols-1')}>
             {spots.map((spot) => (
               <div key={spot.id}>
-                <div className="mb-2 text-xs font-semibold uppercase tracking-[0.08em] text-muted">{spot.title}</div>
+                <div className="eyebrow mb-2 text-muted">{spot.title}</div>
                 <RangeGrid range={getRange(spot.id)} />
                 {!sameLegend && <RangeLegend spot={spot} className="mt-3" />}
               </div>
