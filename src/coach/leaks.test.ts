@@ -492,10 +492,11 @@ describe('analyzeLeaks — leak details', () => {
     expect(leak.sentence).toBe('You fold suited kings and queens in the BB vs an open too often — 0 of 8 correct.');
   });
 
-  it('links the general lesson for leaks without a spot type', () => {
+  it('links the lesson of the most-missed spot type for leaks without a spot type', () => {
     const r = analyzeLeaks({ run: makeRun([...filler(40, ['suitedKingQueen']), ...KQ_OPENS.slice(0, 8).map((h): Ans => ['RFI:CO', h, 'fold'])]), history: [], now: NOW });
     expect(r.leaks[0].id).toBe('handGroup=suitedKingQueen');
-    expect(r.leaks[0].lessonId).toBe(DEFAULT_LESSON);
+    expect(r.leaks[0].lessonId).toBe('rfi');
+    expect(DEFAULT_LESSON).toBe('positions-grid'); // used only when no example names a spot
   });
 
   it('drillForSlice targets the matching spots and the dealable hands of the group', () => {

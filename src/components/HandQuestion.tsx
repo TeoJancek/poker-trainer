@@ -225,9 +225,11 @@ export function HandQuestion({
                   <b className="text-ink">{ACTION_KEYS[a.kind]}</b> {a.label}
                 </span>
               ))}
-              <span className="rounded-lg border border-line bg-surface-2 px-2 py-1">
-                <b className="text-ink">Space</b> Next
-              </span>
+              {!blind && (
+                <span className="rounded-lg border border-line bg-surface-2 px-2 py-1">
+                  <b className="text-ink">Space</b> Next
+                </span>
+              )}
             </div>
           </div>
         )}

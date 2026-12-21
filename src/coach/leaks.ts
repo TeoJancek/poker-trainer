@@ -568,6 +568,9 @@ function toLeak(s: Slice, overall: number, answers: readonly Answer[]): Leak {
   const direction = dominantDirection(s.directions);
   const hands = Math.round(s.hands);
   const correctCount = Math.round(s.score);
+  const examples = examplesFor(s, answers, direction);
+  // A hand-group or position leak has no spot type: link the lesson of the spot type you missed most.
+  const lessonType = s.filter.spotType ?? mostCommon(examples.map((e) => getSpot(e.spotId)?.type));
   return {
     id: s.key,
     filter: { ...s.filter },
@@ -580,9 +583,9 @@ function toLeak(s: Slice, overall: number, answers: readonly Answer[]): Leak {
     accuracy: r1(s.accuracy),
     gap: r1(gap),
     correctCount,
-    examples: examplesFor(s, answers, direction),
+    examples,
     drill: drillForSlice(s.filter),
-    lessonId: s.filter.spotType ? SPOT_TYPE_LESSON[s.filter.spotType] : DEFAULT_LESSON,
+    lessonId: lessonType ? SPOT_TYPE_LESSON[lessonType] : DEFAULT_LESSON,
   };
 }
 
@@ -746,4 +749,12 @@ export function fixedLeaks(prev: LeakReport, curr: LeakReport): string[] {
       return !isLeakSlice(s, curr.overallAccuracy);
     })
     .map((l) => l.id);
+}
+
+function mostCommon<T>(items: (T | undefined)[]): T | undefined {
+  const counts = new Map<T, number>();
+  for (const it of items) if (it !== undefined) counts.set(it, (counts.get(it) ?? 0) + 1);
+  let best: T | undefined;
+  for (const [k, n] of counts) if (best === undefined || n > counts.get(best)!) best = k;
+  return best;
 }
