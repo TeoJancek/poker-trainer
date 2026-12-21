@@ -25,7 +25,7 @@ import {
 import { CORE_SPOT_TYPES, SPOT_TYPE_LABELS } from '../../poker/spots';
 import { href } from '../../router';
 import { startCheckup, useAppData } from '../../state/store';
-import { agoText, formatDate, KIND_LABEL, plural } from '../report/format';
+import { agoText, formatDate, KIND_LABEL, LEAK_STATE_TONE, leakState, leakSummary } from '../report/format';
 
 const LENGTHS: { kind: CheckupKind; title: string; minutes: number; note: ReactNode }[] = [
   { kind: 'full', title: 'Full', minutes: 10, note: 'The most reliable report' },
@@ -63,7 +63,7 @@ export function CheckupIntro() {
 
   return (
     <div className="pb-6">
-      <PageHeader eyebrow="Coach" title="Checkup" subtitle="60 hands, no answers until the end — find your real leaks." />
+      <PageHeader eyebrow="Coach" title="Checkup" subtitle={`${hands} hands, no answers until the end — find your real leaks.`} backHref={href('/')} backLabel="Home" />
 
       <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:gap-5">
         <Card padding="lg" className="animate-slide-up space-y-6">
@@ -140,7 +140,7 @@ export function CheckupIntro() {
           {last && (
             <Card href={href('/report', { id: last.id })} className="animate-slide-up" style={stagger(1, 60)} aria-label={`Last checkup: ${last.score}%, view report`}>
               <div className="flex items-center gap-4">
-                <ProgressRing value={last.score} size={60} stroke={6} label="Last checkup score" animate={false}>
+                <ProgressRing value={last.score} size={60} stroke={6} tone="auto" label="Last checkup score" animate={false}>
                   <span className="num text-[1.0625rem] font-bold">{last.score}</span>
                 </ProgressRing>
                 <div className="min-w-0 flex-1">
@@ -150,8 +150,8 @@ export function CheckupIntro() {
                   </div>
                   <div className="mt-1 flex flex-wrap gap-1.5">
                     <Badge size="sm">{KIND_LABEL[last.kind]}</Badge>
-                    <Badge size="sm" tone={last.leaks.length ? 'warning' : 'success'}>
-                      {last.notEnoughData ? 'Not enough data' : last.leaks.length ? plural(last.leaks.length, 'leak') : 'No leaks'}
+                    <Badge size="sm" tone={LEAK_STATE_TONE[leakState(last)]}>
+                      {leakSummary(last)}
                     </Badge>
                   </div>
                 </div>

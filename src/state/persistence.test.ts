@@ -253,7 +253,7 @@ describe('migration to v4 (the coach)', () => {
           overallAccuracy: 72, trainingHands: 12, verdict: 'Solid.', notEnoughData: false,
           leaks: [{
             id: 'handGroup=suitedKingQueen|spotType=bbDefense', filter: { spotType: 'bbDefense', handGroup: 'suitedKingQueen' }, severity: 'big', severityScore: 3,
-            direction: 'tooTight', title: 'Suited kings', sentence: 'You fold…', hands: 9, accuracy: 33, gap: 39, correctCount: 3,
+            direction: 'tooTight', mixed: true, title: 'Suited kings', sentence: 'You fold…', hands: 9, accuracy: 33, gap: 39, correctCount: 3,
             examples: [{ spotId: 'bbDefense:BB:BTN', hand: 'K5s', action: 'fold', result: 'mistake' }],
             drill: { spotTypes: ['bbDefense'], positions: [], hands: ['K5s', 'K4s'] }, lessonId: 'bb-defense',
           }],

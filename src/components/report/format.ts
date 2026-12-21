@@ -1,6 +1,7 @@
 /** Date and label formatting shared by the Checkup, Report and Review screens. */
 import { daysBetween, parseLocalDate } from '../../coach/dates';
 import type { CheckupKind, CheckupScope, LocalDate } from '../../coach/types';
+import type { Tone } from '../theme';
 
 const asDate = (date: LocalDate) => {
   const { year, month, day } = parseLocalDate(date);
@@ -40,3 +41,26 @@ export const KIND_LABEL: Record<CheckupKind, string> = { full: 'Full checkup', q
 export const SCOPE_LABEL: Record<CheckupScope, string> = { core: 'Core spots', all: 'All spot types' };
 
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** Below this checkup score a report with no leaks is not praised ("No leaks found"), just neutral. */
+export const CLEAN_SCORE = 70;
+
+export type LeakState = 'notEnoughData' | 'leaks' | 'clean' | 'spread';
+
+/** leaks · notEnoughData · clean (no leaks, good score) · spread (no leaks, but the score is poor — misses spread out). */
+export function leakState(report: { leaks: unknown[]; notEnoughData: boolean; score: number }): LeakState {
+  if (report.notEnoughData) return 'notEnoughData';
+  if (report.leaks.length) return 'leaks';
+  return report.score >= CLEAN_SCORE ? 'clean' : 'spread';
+}
+
+/** Short status for lists: "2 leaks" · "No leaks" · "No single leak" · "Not enough data". */
+export function leakSummary(report: { leaks: unknown[]; notEnoughData: boolean; score: number }): string {
+  const st = leakState(report);
+  return st === 'leaks' ? plural(report.leaks.length, 'leak') : st === 'clean' ? 'No leaks' : st === 'spread' ? 'No single leak' : 'Not enough data';
+}
+
+export const SPREAD_TEXT = 'No single leak stands out — your misses are spread across spots.';
+
+/** Badge tone for leakSummary(): only a genuinely clean report is green. */
+export const LEAK_STATE_TONE: Record<LeakState, Tone> = { leaks: 'warning', clean: 'success', spread: 'neutral', notEnoughData: 'neutral' };

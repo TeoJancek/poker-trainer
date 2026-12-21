@@ -13,7 +13,7 @@ import { deckStats } from '../coach/review';
 import { ArrowRightIcon, Card, CheckCircleIcon, ClipboardIcon, EmptyState, InfoIcon, LinkButton, PageHeader, PlayTriangleIcon, SectionHeader } from '../design';
 import { href, useRoute } from '../router';
 import { useAppData } from '../state/store';
-import { plural } from '../components/report/format';
+import { leakState, plural } from '../components/report/format';
 
 export function ReportScreen() {
   const { params } = useRoute();
@@ -41,7 +41,7 @@ export function ReportScreen() {
   if (!report) {
     return (
       <div className="pb-6">
-        <PageHeader eyebrow="Coach" title="Leak report" />
+        <PageHeader eyebrow="Coach" title="Leak report" backHref={href('/progress')} backLabel="Progress" />
         <Card padding="lg">
           <EmptyState
             icon={ClipboardIcon}
@@ -93,14 +93,29 @@ export function ReportScreen() {
               text="A pattern needs at least 8 hands before it can be called a leak. Take a full checkup, or train a little more and check again."
             />
           </Card>
-        ) : report.leaks.length === 0 ? (
+        ) : report.leaks.length === 0 && leakState(report) === 'clean' ? (
           <Card>
             <EmptyState
               compact
               icon={CheckCircleIcon}
               tone="success"
               title="No leaks found"
-              text={`No spot or hand group is clearly below your ${Math.round(report.overallAccuracy)}% level. Keep training to stay sharp.`}
+              text={`No spot or hand group is clearly below your overall level (checkup + training: ${Math.round(report.overallAccuracy)}%). Keep training to stay sharp.`}
+            />
+          </Card>
+        ) : report.leaks.length === 0 ? (
+          <Card>
+            <EmptyState
+              compact
+              icon={InfoIcon}
+              tone="neutral"
+              title="No single leak stands out"
+              text={`Your misses are spread across spots rather than one pattern. At ${report.score}%, steady training across every spot is the fastest way up — the Daily Drill and your review cards target the hands you missed.`}
+              action={
+                <LinkButton href={href('/daily')} variant="secondary" trailingIcon={<ArrowRightIcon />}>
+                  Daily Drill
+                </LinkButton>
+              }
             />
           </Card>
         ) : (

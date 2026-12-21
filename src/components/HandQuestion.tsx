@@ -68,13 +68,17 @@ export function HandQuestion({
 }: HandQuestionProps) {
   const [infoOpen, setInfoOpen] = useState(false);
   const feedbackRef = useRef<HTMLDivElement>(null);
+  const nextRef = useRef<HTMLButtonElement>(null);
   const answered = answer !== null;
   const focus = useIsFocusMode();
 
-  // Phones/portrait: bring the feedback into view after answering.
+  // Focus "Next" once answered — without letting the browser scroll it into view (autoFocus did,
+  // and on short landscape screens that pushed the cards half off the top).
+  // Phones/portrait: then bring the feedback into view.
   const firstRender = useRef(true);
   useEffect(() => {
-    // (not on mount: a resumed, already-answered hand should open at the top)
+    if (answered) nextRef.current?.focus({ preventScroll: true });
+    // (no scroll on mount: a resumed, already-answered hand should open at the top)
     if (firstRender.current) {
       firstRender.current = false;
       return;
@@ -140,7 +144,7 @@ export function HandQuestion({
               <InfoIcon width={14} height={14} strokeWidth={2.2} />
             </button>
           </div>
-          <h1 className="mt-2 truncate text-[1.375rem] leading-tight font-bold tracking-[-0.02em] sm:text-2xl short:mt-1 short:text-lg">
+          <h1 className="mt-2 line-clamp-2 text-[1.375rem] leading-tight font-bold tracking-[-0.02em] sm:text-2xl short:mt-1 short:text-lg">
             {spot.title}
           </h1>
           <p className="mt-0.5 text-caption text-muted">{describeAction(spot)}</p>
@@ -191,7 +195,7 @@ export function HandQuestion({
                 variant="primary"
                 size="lg"
                 fullWidth
-                autoFocus
+                ref={nextRef}
                 onClick={onNext}
                 className="h-16 text-[17px] font-bold sm:h-[68px] short:h-14"
                 trailingIcon={<ArrowRightIcon strokeWidth={2.4} />}

@@ -10,6 +10,7 @@ import { deckStats } from '../../coach/review';
 import { CHECKUP_NUDGE_DAYS, DAILY_LENGTH, DAILY_MAX_REVIEW, type LocalDate } from '../../coach/types';
 import { formatScore } from '../../learn/progress';
 import { href } from '../../router';
+import { leakState, SPREAD_TEXT } from '../report/format';
 import type { AppData } from '../../state/types';
 import {
   ArrowRightIcon,
@@ -40,6 +41,9 @@ export function relativeDay(date: LocalDate, today: LocalDate): string {
   if (n === 1) return 'yesterday';
   return `${n} days ago`;
 }
+
+/** Status-card CTAs: one shape for all three cards; labels may wrap on narrow cards / large text. */
+const CTA = 'h-auto min-h-12 whitespace-normal px-3 py-2 text-center leading-tight';
 
 function StatusCard({
   title,
@@ -90,7 +94,8 @@ export function DailyStatusCard({ data, today, index = 0, className }: { data: A
     headline = `${formatScore(result.score)}/${result.total} today`;
     sub = result.summary.replace(/^[^—]*—\s*/, '') || 'Daily Drill complete';
   } else if (inProgress) {
-    headline = `Hand ${Math.min(run.answers.length + 1, run.items.length)} of ${run.items.length}`;
+    // The hand on screen (an answered hand that wasn't advanced yet is still the current one).
+    headline = `Hand ${Math.min(run.position + 1, run.items.length)} of ${run.items.length}`;
     sub = 'Pick up where you left off.';
   } else {
     const review = Math.min(deckStats(data.review, today).due, DAILY_MAX_REVIEW);
@@ -115,11 +120,11 @@ export function DailyStatusCard({ data, today, index = 0, className }: { data: A
       }
       action={
         result ? (
-          <LinkButton href={href('/daily')} variant="secondary" size="md" fullWidth trailingIcon={<ArrowRightIcon />}>
+          <LinkButton href={href('/daily')} variant="secondary" size="md" fullWidth className={CTA} trailingIcon={<ArrowRightIcon />}>
             See today’s results
           </LinkButton>
         ) : (
-          <LinkButton href={href('/daily')} variant="primary" size="md" fullWidth leadingIcon={<PlayTriangleIcon />}>
+          <LinkButton href={href('/daily')} variant="primary" size="md" fullWidth className={CTA} leadingIcon={<PlayTriangleIcon />}>
             {inProgress ? `Continue ${run.answers.length}/${run.items.length}` : 'Start Daily Drill'}
           </LinkButton>
         )
@@ -163,15 +168,9 @@ export function ReviewStatusCard({ data, today, index = 1, className }: { data: 
       className={className}
       style={stagger(index, 60)}
       action={
-        due > 0 ? (
-          <LinkButton href={href('/review')} variant="secondary" size="md" fullWidth trailingIcon={<ArrowRightIcon />}>
-            Review now
-          </LinkButton>
-        ) : (
-          <LinkButton href={href('/review')} variant="ghost" size="md" fullWidth>
-            Open deck
-          </LinkButton>
-        )
+        <LinkButton href={href('/review')} variant="secondary" size="md" fullWidth className={CTA} trailingIcon={<ArrowRightIcon />}>
+          {due > 0 ? 'Review now' : 'Open deck'}
+        </LinkButton>
       }
     >
       {due > 0 ? (
@@ -212,7 +211,7 @@ export function CheckupStatusCard({ data, today, index = 2, className }: { data:
         className={className}
         style={style}
         action={
-          <LinkButton href={href('/checkup')} variant="secondary" size="md" fullWidth trailingIcon={<ArrowRightIcon />}>
+          <LinkButton href={href('/checkup')} variant="secondary" size="md" fullWidth className={CTA} trailingIcon={<ArrowRightIcon />}>
             Resume {done}/{run.items.length}
           </LinkButton>
         }
@@ -237,7 +236,7 @@ export function CheckupStatusCard({ data, today, index = 2, className }: { data:
         style={style}
         trailing={last ? <Badge tone="warning" size="sm">Due</Badge> : undefined}
         action={
-          <LinkButton href={href('/checkup')} variant="secondary" size="md" fullWidth trailingIcon={<ArrowRightIcon />}>
+          <LinkButton href={href('/checkup')} variant="secondary" size="md" fullWidth className={CTA} trailingIcon={<ArrowRightIcon />}>
             Take a checkup
           </LinkButton>
         }
@@ -262,29 +261,30 @@ export function CheckupStatusCard({ data, today, index = 2, className }: { data:
       className={className}
       style={style}
       action={
-        <LinkButton href={href('/report', { id: last.id })} variant="ghost" size="md" fullWidth trailingIcon={<ArrowRightIcon />}>
+        <LinkButton href={href('/report', { id: last.id })} variant="secondary" size="md" fullWidth className={CTA} trailingIcon={<ArrowRightIcon />}>
           View report
         </LinkButton>
       }
     >
       <div className="flex items-center gap-3">
-        <ProgressRing value={score} size={56} tone={accuracyTone(score)} label="Checkup score" valueText={`${score}%`}>
+        <ProgressRing value={score} size={48} tone={accuracyTone(score)} label="Checkup score" valueText={`${score}%`}>
           <span className="num text-[15px] font-bold text-ink">{score}</span>
         </ProgressRing>
-        <div className="min-w-0">
-          <p className="text-[15px] font-semibold text-ink first-letter:uppercase">{relativeDay(last.date, today)}</p>
-          <p className="truncate text-caption text-muted">
-            {last.kind === 'quick' ? 'Quick' : 'Full'} · {last.checkupHands} hands
-          </p>
-        </div>
+        <p className="min-w-0 text-[15px] leading-snug font-semibold text-ink first-letter:uppercase">{relativeDay(last.date, today)}</p>
       </div>
+      {/* Own line, so it wraps under the ring instead of truncating ("Full ·…") on narrow cards. */}
+      <p className="mt-1.5 text-caption text-muted">
+        {last.kind === 'quick' ? 'Quick' : 'Full'} · {last.checkupHands} hands
+      </p>
       {top ? (
         <div className="mt-3 min-w-0">
           <SeverityPill severity={top.severity} size="sm" />
           <p className="mt-1.5 line-clamp-2 text-caption font-semibold text-ink">{top.title}</p>
         </div>
       ) : (
-        <p className="mt-3 text-caption text-muted">{last.notEnoughData ? 'Not enough data for leaks yet.' : 'No leaks flagged — nice.'}</p>
+        <p className="mt-3 text-caption text-muted">
+          {{ notEnoughData: 'Not enough data for leaks yet.', clean: 'No leaks flagged — nice.', spread: SPREAD_TEXT, leaks: '' }[leakState(last)]}
+        </p>
       )}
     </StatusCard>
   );

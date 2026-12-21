@@ -34,7 +34,8 @@ export function TrainerScreen() {
   if (!plain) return session;
   return (
     <>
-      <div className="flex pt-3 topnav:pt-5 short:pt-2">
+      {/* Hidden on phone landscape: it would push the action buttons below the fold. */}
+      <div className="flex pt-3 topnav:pt-5 short:hidden">
         <CheckupEntry className="w-full sm:w-auto" />
       </div>
       {session}

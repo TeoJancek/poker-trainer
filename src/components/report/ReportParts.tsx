@@ -20,7 +20,7 @@ import {
   stagger,
 } from '../../design';
 import { href } from '../../router';
-import { formatDate, KIND_LABEL, plural, SCOPE_LABEL } from './format';
+import { formatDate, KIND_LABEL, leakSummary, plural, SCOPE_LABEL } from './format';
 
 const weightText = TRAINING_WEIGHT === 0.5 ? 'half weight' : `${TRAINING_WEIGHT}× weight`;
 
@@ -28,7 +28,7 @@ export function ReportHero({ report, today, className }: { report: LeakReport; t
   return (
     <Card tone="accent" padding="lg" className={cx('relative flex animate-slide-up flex-col justify-center overflow-hidden', className)} aria-label="Checkup summary">
       <div className="flex flex-col items-center gap-5 text-center sm:flex-row sm:gap-7 sm:text-left md:flex-col md:gap-5 md:text-center lg:flex-row lg:gap-7 lg:text-left">
-        <ProgressRing value={report.score} size={148} stroke={11} glow label="Checkup score" valueText={`${report.score}%`}>
+        <ProgressRing value={report.score} size={148} stroke={11} tone="auto" glow label="Checkup score" valueText={`${report.score}%`}>
           <span className="num text-display">{report.score}</span>
           <span className="-mt-0.5 text-caption font-semibold text-muted">score</span>
         </ProgressRing>
@@ -40,6 +40,11 @@ export function ReportHero({ report, today, className }: { report: LeakReport; t
             <Badge size="sm">{SCOPE_LABEL[report.scope]}</Badge>
             {report.trainingHands > 0 && <Badge size="sm" tone="info">+{report.trainingHands} training hands</Badge>}
           </div>
+          {report.trainingHands > 0 && (
+            <p className="num mt-2.5 text-caption text-muted">
+              Your overall level (checkup + training): <b className="font-semibold text-ink">{Math.round(report.overallAccuracy)}%</b> — leaks are measured against it.
+            </p>
+          )}
         </div>
       </div>
       {(report.reliability === 'low' || report.trainingHands > 0) && (
@@ -100,9 +105,9 @@ export function ReportComparison({ prev, report, today, className }: { prev?: Le
       {lines.length > 0 && (
         <ul className="mt-2 divide-y divide-line/70">
           {shown.map((c) => (
-            <li key={c.key} className="flex items-baseline justify-between gap-3 px-1 py-2.5">
-              <span className="min-w-0 truncate text-[0.9375rem] text-ink">{c.label}</span>
-              <span className="flex shrink-0 items-baseline gap-2.5">
+            <li key={c.key} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 px-1 py-2.5">
+              <span className="min-w-0 text-[0.9375rem] text-ink">{c.label}</span>
+              <span className="ml-auto flex shrink-0 items-baseline gap-2.5">
                 <span className="num text-caption text-muted">
                   {c.before}% <span aria-hidden="true">→</span>
                   <span className="sr-only">to</span> <b className="text-ink">{c.after}%</b>
@@ -184,12 +189,12 @@ export function ReportHistory({ reports, currentId, today, className }: { report
                   href={current ? undefined : href('/report', { id: r.id })}
                   className={cx(current && 'bg-surface-2')}
                   leading={
-                    <ProgressRing value={r.score} size={44} stroke={4} animate={false} label={`Score ${r.score}%`}>
+                    <ProgressRing value={r.score} size={44} stroke={4} tone="auto" animate={false} label={`Score ${r.score}%`}>
                       <span className="num text-[0.8125rem] font-bold">{r.score}</span>
                     </ProgressRing>
                   }
                   title={formatDate(r.date, today)}
-                  subtitle={`${KIND_LABEL[r.kind]} · ${r.notEnoughData ? 'not enough data' : r.leaks.length ? plural(r.leaks.length, 'leak') : 'no leaks'}`}
+                  subtitle={`${KIND_LABEL[r.kind]} · ${leakSummary(r).toLowerCase()}`}
                   trailing={
                     current ? (
                       <Badge size="sm" tone="mint">
@@ -240,7 +245,7 @@ export function NextStepsCard({ index, reviewDue }: { index: number; reviewDue: 
                 {s.link && (
                   <>
                     {' '}
-                    <a href={s.link.href} className="font-semibold text-mint can-hover:hover:underline">
+                    <a href={s.link.href} className="relative hit-44 inline-flex font-semibold text-mint can-hover:hover:underline">
                       {s.link.label} →
                     </a>
                   </>

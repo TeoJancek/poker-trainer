@@ -25,7 +25,7 @@ const TAB_FOR: Partial<Record<RoutePath, RoutePath>> = {
 
 export function Logo() {
   return (
-    <a href={href('/')} className="flex items-center gap-2.5 rounded-xl font-bold tracking-tight">
+    <a href={href('/')} className="relative hit-44 flex items-center gap-2.5 rounded-xl font-bold tracking-tight">
       <span className="flex size-8 items-center justify-center rounded-[10px] bg-mint text-lg leading-none text-mint-ink shadow-glow-sm">♠</span>
       <span className="text-[17px]">
         Preflop<span className="text-mint">.</span>

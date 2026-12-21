@@ -73,7 +73,7 @@ export function HandSpotSheet({ item, fourColor, onClose }: { item: SpotHand; fo
           <FrequencyBar spot={spot} freqs={freqs} />
           <p className="text-body text-ink/90">{explain(spot, item.hand, freqs)}</p>
           {lesson && (
-            <a href={href('/learn', { lesson: lesson.id })} className="inline-flex min-h-11 items-center text-caption font-semibold text-mint can-hover:hover:underline">
+            <a href={href('/learn', { lesson: lesson.id, from: 'coach' })} className="inline-flex min-h-11 items-center text-caption font-semibold text-mint can-hover:hover:underline">
               Lesson: {lesson.title} →
             </a>
           )}

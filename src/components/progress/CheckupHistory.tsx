@@ -20,6 +20,7 @@ import {
   stagger,
 } from '../../design';
 import { relativeDay } from '../home/StatusCards';
+import { leakState, SPREAD_TEXT } from '../report/format';
 
 const SHOWN = 4;
 
@@ -74,7 +75,9 @@ function ReportCard({ report, prev, today, index }: { report: LeakReport; prev?:
               ))}
             </ul>
           ) : (
-            <p className="text-caption text-muted">{report.notEnoughData ? 'Not enough data for leaks.' : 'No leaks flagged.'}</p>
+            <p className="text-caption text-muted">
+              {report.notEnoughData ? 'Not enough data for leaks.' : leakState(report) === 'spread' ? SPREAD_TEXT : 'No leaks flagged.'}
+            </p>
           )}
           {changes.length > 0 && (
             <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1" aria-label="Changes since the previous checkup">

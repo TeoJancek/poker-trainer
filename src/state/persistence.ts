@@ -394,6 +394,7 @@ function parseLeak(raw: unknown): Leak | null {
     examples: Array.isArray(raw.examples) ? raw.examples.map(parseExample).filter((e): e is LeakExample => e !== null) : [],
     drill: parseDrill(raw.drill),
   };
+  if (raw.mixed === true) leak.mixed = true;
   if (typeof raw.lessonId === 'string' && getLesson(raw.lessonId)) leak.lessonId = raw.lessonId;
   return leak;
 }

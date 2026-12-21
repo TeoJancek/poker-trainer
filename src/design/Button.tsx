@@ -1,4 +1,4 @@
-import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactNode } from 'react';
+import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactNode, Ref } from 'react';
 import { cx } from '../components/theme';
 import { Spinner } from './Skeleton';
 
@@ -63,7 +63,7 @@ export function Button({
   disabled,
   type = 'button',
   ...props
-}: CommonProps & ButtonHTMLAttributes<HTMLButtonElement> & { loading?: boolean }) {
+}: CommonProps & ButtonHTMLAttributes<HTMLButtonElement> & { loading?: boolean; ref?: Ref<HTMLButtonElement> }) {
   return (
     <button
       type={type}

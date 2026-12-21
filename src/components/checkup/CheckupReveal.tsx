@@ -1,6 +1,7 @@
 /**
  * The moment the report is ready: "Analysing 60 hands…" (≈0.6 s), then the score ring fills and the
- * verdict appears, then the report opens. With reduced motion the result shows at once.
+ * verdict appears, then the report opens. With reduced motion the result shows at once and stays
+ * until "See your report" is pressed.
  */
 import { useEffect, useRef, useState } from 'react';
 import type { LeakReport } from '../../coach/types';
@@ -10,12 +11,13 @@ import {
   Button,
   Celebration,
   CheckCircleIcon,
+  InfoIcon,
   ProgressBar,
   ProgressRing,
   SEVERITY_META,
   usePrefersReducedMotion,
 } from '../../design';
-import { plural } from '../report/format';
+import { leakState, plural } from '../report/format';
 
 const ANALYSE_MS = 650;
 /** How long the score stays before the report opens on its own. */
@@ -45,11 +47,12 @@ export function CheckupReveal({ report, onDone }: { report: LeakReport; onDone: 
     return () => window.clearTimeout(t);
   }, [phase]);
 
+  // Reduced motion: no auto-advance — the result stays until "See your report" is pressed.
   useEffect(() => {
-    if (phase !== 'score') return;
+    if (phase !== 'score' || reduced) return;
     const t = window.setTimeout(() => doneRef.current(), DWELL_MS);
     return () => window.clearTimeout(t);
-  }, [phase]);
+  }, [phase, reduced]);
 
   if (phase === 'analysing') return <CheckupAnalysing hands={report.checkupHands} />;
 
@@ -60,7 +63,7 @@ export function CheckupReveal({ report, onDone }: { report: LeakReport; onDone: 
       <Celebration variant="glow" playKey={report.id} />
       <div className="relative flex flex-col items-center">
         <p className="eyebrow animate-fade text-mint">Checkup complete</p>
-        <ProgressRing value={report.score} size={176} stroke={12} glow label="Checkup score" className="mt-5">
+        <ProgressRing value={report.score} size={176} stroke={12} tone="auto" glow label="Checkup score" className="mt-5">
           <span className="num text-display">{report.score}</span>
           <span className="-mt-1 text-caption font-semibold text-muted">score</span>
         </ProgressRing>
@@ -77,13 +80,20 @@ export function CheckupReveal({ report, onDone }: { report: LeakReport; onDone: 
                 {n > 1 ? 's' : ''}
               </Badge>
             ))
-          ) : (
+          ) : leakState(report) === 'clean' ? (
             <Badge tone="success" icon={CheckCircleIcon}>
               No leaks found
             </Badge>
+          ) : (
+            <Badge icon={InfoIcon}>No single leak stands out</Badge>
           )}
           {report.strengths.length > 0 && <Badge tone="mint">{plural(report.strengths.length, 'strength')}</Badge>}
         </div>
+        {leakState(report) === 'spread' && (
+          <p className="mt-3 max-w-sm animate-reveal text-caption text-muted" style={{ animationDelay: '500ms' }}>
+            Your misses are spread across spots rather than one pattern.
+          </p>
+        )}
         <Button variant="primary" size="lg" className="mt-8 animate-reveal px-8" style={{ animationDelay: '650ms' }} onClick={onDone} trailingIcon={<ArrowRightIcon strokeWidth={2.4} />}>
           See your report
         </Button>

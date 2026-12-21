@@ -52,7 +52,7 @@ export const Pill = Badge;
 
 export const SEVERITY_META: Record<Severity, { label: string; tone: Tone; icon: IconComponent }> = {
   big: { label: 'Big leak', tone: 'danger', icon: AlertIcon },
-  medium: { label: 'Leak', tone: 'warning', icon: AlertCircleIcon },
+  medium: { label: 'Medium leak', tone: 'warning', icon: AlertCircleIcon },
   small: { label: 'Small leak', tone: 'info', icon: InfoIcon },
 };
 

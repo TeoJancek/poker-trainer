@@ -83,7 +83,8 @@ export function StatTile({
     <div className={cx(!bare && 'rounded-tile border border-line bg-surface-2 px-4 py-3', 'min-w-0', className)}>
       <div className="flex items-center gap-1.5 text-caption text-muted">
         {Icon && <Icon width={15} height={15} className={toneText ?? 'text-faint'} />}
-        <span className="truncate">{label}</span>
+        {/* Labels and hints wrap rather than truncate ("R…" at large text sizes). */}
+        <span className="min-w-0 [overflow-wrap:anywhere]">{label}</span>
       </div>
       <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
         <span
@@ -100,7 +101,7 @@ export function StatTile({
         </span>
         {delta !== undefined && delta !== null && <Delta value={delta} suffix={deltaSuffix} invert={deltaInvert} label={deltaLabel} />}
       </div>
-      {hint && <div className="mt-0.5 truncate text-caption text-faint">{hint}</div>}
+      {hint && <div className="mt-0.5 text-caption text-faint">{hint}</div>}
     </div>
   );
 }

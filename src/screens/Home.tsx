@@ -90,7 +90,8 @@ export function HomeScreen() {
           <div aria-hidden="true" className="pointer-events-none absolute -top-24 -right-20 size-72 rounded-full bg-[radial-gradient(circle,rgb(62_230_168/0.14),transparent_65%)]" />
           <div className="relative">
             <SectionHeader id="home-training" title="Training" variant="heading" subtitle="Endless hands with instant feedback." />
-            <div className="grid grid-cols-3 gap-2.5">
+            {/* Three in a row; at large text sizes they wrap (2 + 1 full width) instead of truncating. */}
+            <div className="flex flex-wrap gap-2.5 [&>*]:min-w-0 [&>*]:flex-[1_1_6rem]">
               <StatTile label="Rating" value={Math.round(data.rating)} icon={TrophyIcon} tone="mint" />
               <StatTile
                 label="Accuracy"

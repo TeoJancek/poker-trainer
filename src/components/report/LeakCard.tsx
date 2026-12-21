@@ -55,8 +55,9 @@ export function LeakCard({ leak, overall, index, onExample }: { leak: Leak; over
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
             <SeverityPill severity={leak.severity} />
-            <Badge variant="outline" size="md">
-              {DIRECTION_LABELS[leak.direction].label}
+            {/* A mixed leak has no majority direction — its sentence says "You misplay …", so no direction badge. */}
+            <Badge variant="outline" size="md" title={leak.mixed ? 'No single direction holds most of the misses' : undefined}>
+              {leak.mixed ? 'Mixed' : DIRECTION_LABELS[leak.direction].label}
             </Badge>
           </div>
           <h3 id={titleId} className="mt-3 text-heading text-ink">
@@ -74,7 +75,8 @@ export function LeakCard({ leak, overall, index, onExample }: { leak: Leak; over
         <AccuracyRow label="Here" value={leak.accuracy} tone={meta.tone} />
         <AccuracyRow label="Overall" value={overall} tone="neutral" />
         <p className="num pt-0.5 text-caption text-faint">
-          {gap} pts below your level · {Math.round(leak.hands)} hands
+          {gap} pts below your overall level (checkup + training)
+          <span className="block">{Math.round(leak.hands)} hands · mixed answers count ½</span>
         </p>
       </div>
 
@@ -102,8 +104,8 @@ export function LeakCard({ leak, overall, index, onExample }: { leak: Leak; over
           Fix it
         </LinkButton>
         {lesson && (
-          <LinkButton href={href('/learn', { lesson: lesson.id })} variant="ghost" size="sm" leadingIcon={<BookIcon />} fullWidth className="min-w-0 text-muted">
-            <span className="truncate">Lesson: {lesson.title}</span>
+          <LinkButton href={href('/learn', { lesson: lesson.id, from: 'coach' })} variant="ghost" size="sm" leadingIcon={<BookIcon />} fullWidth className="h-auto min-h-10 min-w-0 py-2 whitespace-normal text-muted">
+            <span className="min-w-0 text-left">Lesson: {lesson.title}</span>
           </LinkButton>
         )}
       </div>

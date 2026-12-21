@@ -1,6 +1,6 @@
 /** A review session (hand + feedback, like a lesson quiz) and its completion screen. */
 import { useCallback, useMemo } from 'react';
-import { deckScore, isDeckAnswered, isLastDeckItem } from '../../coach/deckRun';
+import { isDeckAnswered, isLastDeckItem } from '../../coach/deckRun';
 import { deckStats, passesReview } from '../../coach/review';
 import { addDays } from '../../coach/dates';
 import { REVIEW_INTERVALS, type DeckItem, type DeckRun, type LocalDate, type ReviewDeck } from '../../coach/types';
@@ -123,9 +123,9 @@ export function ReviewComplete({ run, deck, today }: { run: DeckRun; deck: Revie
     const a = run.answers[i];
     return { item, answer: a, outcome: a ? outcomeOf(item, a.result, deck) : undefined };
   });
-  const score = deckScore(run);
   const total = run.items.length;
-  const pct = total ? Math.round((score / total) * 100) : 0;
+  // Count passed cards (mixed passes), not the ½-point score: "11 passed" reads better than "10.5 of 30".
+  const passed = rows.filter((r) => r.answer && passesReview(r.answer.result)).length;
   const count = (k: Outcome['kind']) => rows.filter((r) => r.outcome?.kind === k).length;
   const stats = deckStats(deck, today);
   const tomorrow = addDays(today, 1);
@@ -138,11 +138,11 @@ export function ReviewComplete({ run, deck, today }: { run: DeckRun; deck: Revie
         <Celebration variant={perfect ? 'confetti' : 'glow'} playKey={run.id} />
         <div className="relative flex flex-col items-center">
           <div className="eyebrow text-mint">Review complete</div>
-          <ProgressRing value={pct} size={128} stroke={10} glow={perfect} label="Review score" className="mt-4">
-            <span className="num text-[2.25rem] leading-none font-bold">{score % 1 ? score.toFixed(1) : score}</span>
-            <span className="num text-caption text-muted">of {total}</span>
+          <ProgressRing value={passed} max={total || 1} size={128} stroke={10} glow={perfect} label="Cards passed" valueText={`${passed} of ${total} passed`} className="mt-4">
+            <span className="num text-[2.25rem] leading-none font-bold">{passed}</span>
+            <span className="num text-caption text-muted">of {total} passed</span>
           </ProgressRing>
-          <p className="mt-4 text-heading text-ink">{perfect ? 'Every card passed — nice.' : `${plural(total - count('back'), 'card')} passed, ${count('back')} to try again.`}</p>
+          <p className="mt-4 text-heading text-ink">{perfect ? 'Every card passed — nice.' : `${plural(passed, 'card')} passed, ${count('back')} to try again.`}</p>
           <p className="mt-1 text-caption text-muted">{next}{stats.nextDue && !stats.due ? ` (${untilText(stats.nextDue, today)})` : ''}.</p>
 
           <div className="mt-5 grid w-full grid-cols-3 gap-2.5">

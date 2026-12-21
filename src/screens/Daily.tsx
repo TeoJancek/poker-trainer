@@ -47,10 +47,11 @@ import type { AppData } from '../state/types';
 
 const prettyDate = (d: LocalDate) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
 
-/** "8/10 — BB Defense improving" → "BB Defense improving". */
+/** "8/10 — BB Defense improving" → "BB Defense improving". Spot labels like "vs 3-bet" keep their lower-case "vs". */
 function summaryTail(summary: string | undefined): string | undefined {
   const tail = summary?.split(' — ').slice(1).join(' — ').trim();
-  return tail ? tail.charAt(0).toUpperCase() + tail.slice(1) : undefined;
+  if (!tail) return undefined;
+  return /^vs\b/.test(tail) ? tail : tail.charAt(0).toUpperCase() + tail.slice(1);
 }
 
 export function DailyScreen() {
@@ -125,7 +126,7 @@ function DailyIntro({ run, data, today, onStart }: { run: DeckRun; data: AppData
           </div>
 
           <Button variant="primary" size="lg" fullWidth className="relative mt-6" leadingIcon={<PlayTriangleIcon />} onClick={onStart} autoFocus>
-            {resumed ? `Continue · hand ${resumed + 1} of ${run.items.length}` : 'Start drill'}
+            {resumed ? `Continue · hand ${Math.min(run.position + 1, run.items.length)} of ${run.items.length}` : 'Start drill'}
           </Button>
         </Card>
 

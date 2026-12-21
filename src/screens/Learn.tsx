@@ -242,7 +242,7 @@ function LessonList() {
       {!settings.unlockAllLessons && (
         <p className="text-center text-caption text-faint">
           Already know the basics? Turn on “Unlock all lessons” in{' '}
-          <a href={href('/settings')} className="font-semibold text-muted underline underline-offset-2 hover:text-ink">
+          <a href={href('/settings')} className="relative hit-44 font-semibold text-muted underline underline-offset-2 hover:text-ink">
             Settings
           </a>
           .
@@ -258,6 +258,26 @@ function LessonList() {
 // so leaving (another tab, a link, a reload) and coming back lands on the same question.
 
 type View = 'read' | 'intro' | 'quiz' | 'result';
+
+// Coach links (leak report, hand sheets) carry `from=coach`: they may open a lesson that is still
+// locked — its Read step and its quiz. Remembered for the tab, so the lesson's own links
+// (Take the quiz, Resume, Retry) and a reload keep working without the parameter.
+const COACH_KEY = 'preflop-trainer:coach-lessons';
+function coachLessons(): string[] {
+  try {
+    return JSON.parse(sessionStorage.getItem(COACH_KEY) ?? '[]') as string[];
+  } catch {
+    return [];
+  }
+}
+function rememberCoachLesson(id: string) {
+  try {
+    const ids = coachLessons();
+    if (!ids.includes(id)) sessionStorage.setItem(COACH_KEY, JSON.stringify([...ids, id]));
+  } catch {
+    // storage unavailable — the URL parameter still works
+  }
+}
 
 /** What to show for a requested step, given the saved run. */
 function resolveView(step: string | null, run: QuizRun | undefined): View {
@@ -280,12 +300,19 @@ function LessonView({ lesson }: { lesson: Lesson }) {
   const unlocked = isUnlocked(LESSON_IDS, index, data.lessons, data.settings.unlockAllLessons);
   const run = data.quizzes[lesson.id];
   const view = resolveView(params.get('step'), run);
+  const fromCoach = params.get('from') === 'coach';
+  // A locked lesson opened from the coach (or one whose quiz was started that way).
+  const viaCoach = !unlocked && (fromCoach || Boolean(run) || coachLessons().includes(lesson.id));
+
+  useEffect(() => {
+    if (fromCoach) rememberCoachLesson(lesson.id);
+  }, [fromCoach, lesson.id]);
 
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [view]);
 
-  if (!unlocked) {
+  if (!unlocked && !viaCoach) {
     return (
       <div className="space-y-5">
         <LessonTopBar index={index} view={null} />
@@ -307,17 +334,27 @@ function LessonView({ lesson }: { lesson: Lesson }) {
   }
 
   const unfinished = run && !run.finished ? run : undefined;
+  const coachNote = viaCoach && (view === 'read' || view === 'intro') && (
+    <p className="mt-3 flex items-start gap-2 rounded-tile border border-info/25 bg-info-soft px-3.5 py-2.5 text-caption text-muted">
+      <InfoIcon width={16} height={16} className="mt-px shrink-0 text-info" />
+      <span>
+        Opened from your leak report — normally unlocked after lesson <span className="tabular">{index}</span>.
+      </span>
+    </p>
+  );
   return (
     <div>
       {view === 'read' && (
         <>
           <LessonTopBar index={index} view={view} />
+          {coachNote}
           <ReadStep lesson={lesson} index={index} run={unfinished} />
         </>
       )}
       {view === 'intro' && (
         <>
           <LessonTopBar index={index} view={view} />
+          {coachNote && <div className="mx-auto max-w-2xl">{coachNote}</div>}
           <IntroStep lesson={lesson} run={unfinished} />
         </>
       )}

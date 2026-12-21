@@ -63,7 +63,7 @@ grids of tiles `gap-2.5`/`gap-3` · inside cards 12–16px between rows. Phone f
 | `ProgressBar` | `<ProgressBar value={23} max={60} size="slim" label="Checkup progress" valueText="Hand 23 of 60" />` · `tone="auto"` for accuracy · `role=progressbar` |
 | `ProgressRing` | `<ProgressRing value={78} size={140} glow label="Checkup score"><span className="text-display">78</span></ProgressRing>` — draws in on mount |
 | `Badge` / `Pill` | `<Badge tone="success" icon={CheckIcon} variant="soft">Done</Badge>` (`solid`, `outline`, `size="sm"`) |
-| `SeverityPill` | `<SeverityPill severity="big" />` → ⚠ Big leak (red) · medium → Leak (amber) · small → Small leak (blue). `SEVERITY_META` |
+| `SeverityPill` | `<SeverityPill severity="big" />` → ⚠ Big leak (red) · medium → Medium leak (amber) · small → Small leak (blue). `SEVERITY_META` |
 | `ResultPill` | `<ResultPill result="mistake" />` → ✕ Mistake. `RESULT_META` |
 | `IconBadge` | `<IconBadge icon={RepeatIcon} tone="info" size="md" solid? />` (sm 32 · md 40 · lg 48 · xl 64) |
 | `Chip` | `<Chip selected={on} onClick={toggle} icon={…} count={6}>BTN</Chip>` |
