@@ -7,6 +7,9 @@ import App from './App';
 
 registerSW({ immediate: true });
 
+// Dev only: `__seed()` in the console fills the app with a simulated player (see src/dev/seed.ts).
+if (import.meta.env.DEV) void import('./dev/seed').then((m) => m.installDevSeed());
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />

@@ -40,3 +40,43 @@ export function msUntilNextMidnight(now: number = Date.now()): number {
   const next = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 0, 0, 0, 0);
   return Math.max(1000, next.getTime() - now);
 }
+
+/** Day of the week of a calendar date, Monday = 0 … Sunday = 6. */
+export function weekdayIndex(date: LocalDate): number {
+  const { year, month, day } = parseLocalDate(date);
+  return (new Date(Date.UTC(year, month - 1, day)).getUTCDay() + 6) % 7;
+}
+
+/** The Monday of the week containing `date` (weeks run Monday–Sunday). */
+export function startOfWeek(date: LocalDate): LocalDate {
+  return addDays(date, -weekdayIndex(date));
+}
+
+/** The first day of the month containing `date`. */
+export const startOfMonth = (date: LocalDate): LocalDate => `${date.slice(0, 7)}-01`;
+
+/** Number of days in a month (month is 1–12). */
+export function daysInMonth(year: number, month: number): number {
+  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
+/**
+ * A month as calendar rows for a heatmap: weeks Monday-first, each 7 cells long, with `null`
+ * padding before the 1st and after the last day. `month` is 1–12.
+ */
+export function monthCalendar(year: number, month: number): (LocalDate | null)[][] {
+  const first = `${year}-${pad(month)}-01`;
+  const cells: (LocalDate | null)[] = Array.from({ length: weekdayIndex(first) }, () => null);
+  const n = daysInMonth(year, month);
+  for (let d = 1; d <= n; d++) cells.push(`${year}-${pad(month)}-${pad(d)}`);
+  while (cells.length % 7) cells.push(null);
+  const weeks: (LocalDate | null)[][] = [];
+  for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7));
+  return weeks;
+}
+
+/** The month before / after (`delta` months), as { year, month } with month 1–12. */
+export function shiftMonth(year: number, month: number, delta: number): { year: number; month: number } {
+  const index = year * 12 + (month - 1) + delta;
+  return { year: Math.floor(index / 12), month: (((index % 12) + 12) % 12) + 1 };
+}

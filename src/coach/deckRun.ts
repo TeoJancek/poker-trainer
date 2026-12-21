@@ -3,7 +3,7 @@
  * OWNER: Agent B. Same shape and rules as lesson quiz runs (learn/quiz.ts).
  */
 import { RESULT_SCORE } from '../poker/grading';
-import type { DeckAnswer, DeckRun } from './types';
+import type { DeckAnswer, DeckItem, DeckRun } from './types';
 
 export const isDeckAnswered = (run: DeckRun): boolean => run.answers.length > run.position;
 export const isLastDeckItem = (run: DeckRun): boolean => run.position >= run.items.length - 1;
@@ -24,3 +24,9 @@ export function finishDeckRun(run: DeckRun, now: number = Date.now()): DeckRun {
   if (run.finished || run.answers.length < run.items.length) return run;
   return { ...run, finished: true, updatedAt: now };
 }
+
+/** The hand on screen (undefined for an empty run). */
+export const currentDeckItem = (run: DeckRun): DeckItem | undefined => run.items[run.position];
+
+/** Hands answered so far (for "hand 4 of 10" and progress bars). */
+export const deckAnswered = (run: DeckRun): number => run.answers.length;

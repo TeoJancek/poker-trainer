@@ -195,7 +195,7 @@ export function answerCheckup(action: ActionKind): void {
 export function finishCheckup(): string | undefined {
   const run = state.checkup;
   if (!run || !isCheckupComplete(run)) return undefined;
-  const report = analyzeLeaks({ run, history: state.history, now: Date.now() });
+  const report = analyzeLeaks({ run, history: state.history, now: Date.now(), previous: state.reports.slice(-1) });
   const { checkup: _done, ...rest } = state;
   setState({ ...rest, reports: [...state.reports, report].slice(-MAX_REPORTS) });
   return report.id;
