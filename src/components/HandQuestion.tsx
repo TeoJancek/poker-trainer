@@ -41,6 +41,8 @@ export interface HandQuestionProps {
   simple?: boolean;
   /** Lesson quizzes: "Remember from the lesson: …" line in the feedback. */
   remember?: string;
+  /** Checkup: no feedback is ever shown (the wide-screen placeholder says so). */
+  blind?: boolean;
 }
 
 export function HandQuestion({
@@ -57,6 +59,7 @@ export function HandQuestion({
   fourColor,
   simple,
   remember,
+  blind,
 }: HandQuestionProps) {
   const [infoOpen, setInfoOpen] = useState(false);
   const feedbackRef = useRef<HTMLDivElement>(null);
@@ -173,7 +176,9 @@ export function HandQuestion({
             <TargetIcon width={40} height={40} className="text-faint" />
             <p className="mt-4 text-lg font-semibold">What’s your play?</p>
             <p className="mt-1 max-w-xs text-sm text-muted">
-              Choose an action to see the correct frequencies, why, and the full range for this spot.
+              {blind
+                ? 'No answers during the checkup — play it like a real hand. Your leak report comes at the end.'
+                : 'Choose an action to see the correct frequencies, why, and the full range for this spot.'}
             </p>
             <div className="mt-5 flex flex-wrap justify-center gap-2 text-xs text-muted [@media(hover:none)]:hidden">
               {spot.actions.map((a) => (

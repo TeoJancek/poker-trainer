@@ -16,14 +16,15 @@ export type RoutePath =
   | '/report' // ?id=<reportId> (default: the latest)
   | '/review' // due cards, then a session
   | '/daily' // today's Daily Drill + completion
-  | '/progress'; // charts, checkup history, badges
+  | '/progress' // charts, checkup history, badges
+  | '/design'; // dev only: design-system showcase
 
 export interface Route {
   path: RoutePath;
   params: URLSearchParams;
 }
 
-const PATHS: RoutePath[] = ['/', '/train', '/learn', '/glossary', '/ranges', '/stats', '/settings', '/checkup', '/report', '/review', '/daily', '/progress'];
+const PATHS: RoutePath[] = ['/', '/train', '/learn', '/glossary', '/ranges', '/stats', '/settings', '/checkup', '/report', '/review', '/daily', '/progress', '/design'];
 
 function readHash(): string {
   return window.location.hash.replace(/^#/, '') || '/';

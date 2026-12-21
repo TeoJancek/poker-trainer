@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { AppShell } from './components/AppShell';
 import { useRoute } from './router';
+import { DesignShowcase } from './design/Showcase';
 import { CheckupScreen } from './screens/Checkup';
 import { DailyScreen } from './screens/Daily';
 import { ProgressScreen } from './screens/Progress';
@@ -33,6 +34,7 @@ export default function App() {
       {path === '/review' && <ReviewScreen />}
       {path === '/daily' && <DailyScreen />}
       {path === '/progress' && <ProgressScreen />}
+      {import.meta.env.DEV && path === '/design' && <DesignShowcase />}
     </AppShell>
   );
 }
