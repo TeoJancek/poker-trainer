@@ -1,5 +1,6 @@
 import { useRef, useState, type ChangeEvent } from 'react';
 import { PageHeader } from '../components/AppShell';
+import { downloadProgress } from '../components/downloadProgress';
 import { ModePicker } from '../components/ModePicker';
 import { PlayingCard } from '../components/PlayingCard';
 import {
@@ -20,8 +21,8 @@ import {
 import type { DealingMode } from '../poker/dealer';
 import { POSITIONS, type Position } from '../poker/positions';
 import { ADVANCED_SPOT_TYPES, CORE_SPOT_TYPES, SPOT_TYPES, SPOT_TYPE_LABELS, type SpotType } from '../poker/spots';
-import { exportFileName, exportPayload, parseAppData } from '../state/persistence';
-import { getAppData, replaceAll, resetProgress, updateSettings, useAppData } from '../state/store';
+import { parseAppData } from '../state/persistence';
+import { getAppData, getStorageProblem, getUnreadableSave, replaceAll, resetProgress, updateSettings, useAppData, useStorageProblem } from '../state/store';
 
 function toggle<T>(list: T[], item: T): T[] {
   const next = list.includes(item) ? list.filter((x) => x !== item) : [...list, item];
@@ -32,6 +33,7 @@ export function SettingsScreen() {
   const data = useAppData();
   const { settings } = data;
   const fileRef = useRef<HTMLInputElement>(null);
+  const problem = useStorageProblem();
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
   const allTypes = settings.spotTypes.length === SPOT_TYPES.length;
@@ -49,22 +51,17 @@ export function SettingsScreen() {
   ];
 
   const onExport = () => {
-    const blob = new Blob([exportPayload(getAppData())], {
-      type: 'application/json',
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = exportFileName();
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    setMessage({
-      ok: true,
-      text: `Exported ${getAppData().history.length} hands.`,
-    });
+    const untouched = getUnreadableSave() !== null;
+    downloadProgress();
+    setMessage({ ok: true, text: untouched ? 'Downloaded a copy of your saved progress.' : `Exported ${getAppData().history.length} hands.` });
   };
+
+  /** Import and reset replace everything, but the result can still fail to save. */
+  const reportReplaced = (text: string) =>
+    setMessage(getStorageProblem() ? { ok: false, text: `${text} But it couldn’t be saved on this device.` } : { ok: true, text });
+
+  const unreadableNote =
+    problem === 'unreadable' ? '\n\nThe saved progress that can’t be read will be gone for good. Export a copy first if you may want to recover it.' : '';
 
   const onImport = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -74,14 +71,11 @@ export function SettingsScreen() {
       const imported = parseAppData(JSON.parse(await file.text()));
       const checkups = imported.reports.length;
       const ok = window.confirm(
-        `Import ${imported.history.length} hands, ${checkups} ${checkups === 1 ? 'checkup' : 'checkups'} and ${Object.keys(imported.review.cards).length} review cards (rating ${Math.round(imported.rating)})?\n\nThis REPLACES the progress on this device.`,
+        `Import ${imported.history.length} hands, ${checkups} ${checkups === 1 ? 'checkup' : 'checkups'} and ${Object.keys(imported.review.cards).length} review cards (rating ${Math.round(imported.rating)})?\n\nThis REPLACES the progress on this device.${unreadableNote}`,
       );
       if (!ok) return;
       replaceAll(imported);
-      setMessage({
-        ok: true,
-        text: `Imported ${imported.history.length} hands and ${checkups} ${checkups === 1 ? 'checkup' : 'checkups'}.`,
-      });
+      reportReplaced(`Imported ${imported.history.length} hands and ${checkups} ${checkups === 1 ? 'checkup' : 'checkups'}.`);
     } catch (err) {
       setMessage({
         ok: false,
@@ -93,11 +87,11 @@ export function SettingsScreen() {
   const onReset = () => {
     if (
       window.confirm(
-        'Reset all progress — history, rating, streaks, lessons, checkups, review deck, daily drill and badges? Settings are kept. This cannot be undone.',
+        `Reset all progress — history, rating, streaks, lessons, checkups, review deck, daily drill and badges? Settings are kept. This cannot be undone.${unreadableNote}`,
       )
     ) {
       resetProgress();
-      setMessage({ ok: true, text: 'Progress reset.' });
+      reportReplaced('Progress reset.');
     }
   };
 
@@ -252,15 +246,17 @@ export function SettingsScreen() {
           <Button onClick={onExport} leadingIcon={<DownloadIcon />}>
             Export progress
           </Button>
-          <Button onClick={() => fileRef.current?.click()} leadingIcon={<UploadIcon />}>
+          <Button onClick={() => fileRef.current?.click()} disabled={problem === 'newer'} leadingIcon={<UploadIcon />}>
             Import progress
           </Button>
-          <Button variant="danger" onClick={onReset} leadingIcon={<TrashIcon />}>
+          <Button variant="danger" onClick={onReset} disabled={problem === 'newer'} leadingIcon={<TrashIcon />}>
             Reset progress
           </Button>
         </div>
         <p className="text-caption text-faint">
-          Reset clears history, rating, streaks, lessons, checkups, review deck, daily drill and badges. Settings are kept.
+          {problem === 'newer'
+            ? 'Import and reset are off because the progress on this device is from a newer version of the app. Reload to update.'
+            : 'Reset clears history, rating, streaks, lessons, checkups, review deck, daily drill and badges. Settings are kept.'}
         </p>
         <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={onImport} />
         {message && <StatusLine ok={message.ok} text={message.text} />}

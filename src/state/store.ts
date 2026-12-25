@@ -20,13 +20,34 @@ import { getFrequencies } from '../poker/ranges';
 import { difficultyFor, ratingDelta } from '../poker/rating';
 import { getSpot, type ActionKind } from '../poker/spots';
 import { bestStreak as computeBestStreak, currentStreak } from '../poker/stats';
-import { MAX_HISTORY, defaultData, loadFromStorage, pruneTrainerSessions, saveToStorage } from './persistence';
+import {
+  LEGACY_STORAGE_KEYS,
+  MAX_HISTORY,
+  STORAGE_KEY,
+  defaultData,
+  loadFromStorage,
+  pruneTrainerSessions,
+  saveToStorage,
+  type StorageProblem,
+} from './persistence';
 import type { AppData, Settings, TrainerSnapshot } from './types';
 
-const storage = typeof window !== 'undefined' ? window.localStorage : undefined;
+function openStorage(): Storage | undefined {
+  try {
+    return typeof window !== 'undefined' ? window.localStorage : undefined;
+  } catch {
+    return undefined; // the browser blocks site data
+  }
+}
+
+const storage = openStorage();
+const loaded = loadFromStorage(storage);
 
 // Badges you already qualify for (e.g. after migrating older data) are awarded on load.
-let state: AppData = withBadges(loadFromStorage(storage));
+let state: AppData = withBadges(loaded.data);
+let problem: StorageProblem | null = loaded.problem;
+/** The stored text as this tab last read or wrote it (see saveToStorage). */
+let lastRaw: string | null = loaded.raw;
 const listeners = new Set<() => void>();
 
 /** Badges are re-checked on every change (cheap) and never removed. */
@@ -39,10 +60,20 @@ function withBadges(data: AppData, now = Date.now()): AppData {
   return badges === data.badges ? data : { ...data, badges };
 }
 
+/** Saved progress this version can't read is never overwritten: changes then only last until the app is closed. */
+const isSavingPaused = () => problem === 'newer' || problem === 'unreadable';
+
 function setState(next: AppData) {
   state = withBadges(next);
-  saveToStorage(storage, state);
+  if (!isSavingPaused()) ({ problem, raw: lastRaw } = saveToStorage(storage, state, lastRaw));
   listeners.forEach((l) => l());
+}
+
+/** Replace everything because the user asked to (import, reset). This may replace damaged progress, but never newer progress. */
+function replaceState(next: AppData) {
+  if (problem === 'newer') return;
+  problem = null;
+  setState(next);
 }
 
 function subscribe(listener: () => void) {
@@ -56,6 +87,20 @@ export function getAppData(): AppData {
 
 export function useAppData(): AppData {
   return useSyncExternalStore(subscribe, getAppData, getAppData);
+}
+
+/** Why progress isn't being saved right now, or null when all is well. */
+export function getStorageProblem(): StorageProblem | null {
+  return problem;
+}
+
+export function useStorageProblem(): StorageProblem | null {
+  return useSyncExternalStore(subscribe, getStorageProblem, getStorageProblem);
+}
+
+/** The saved progress that this version can't read, exactly as stored; null when there is none. */
+export function getUnreadableSave(): string | null {
+  return isSavingPaused() ? lastRaw : null;
 }
 
 export function useSettings(): Settings {
@@ -273,19 +318,25 @@ export function finishDeck(kind: DeckRun['kind']): void {
   setState(next);
 }
 
-/** Clears history, rating, lesson progress, quizzes and sessions but keeps settings. */
+/** Clears history, rating, lesson progress, quizzes and sessions but keeps settings. Does nothing while newer progress is stored. */
 export function resetProgress(): void {
-  setState({ ...defaultData(), settings: state.settings });
+  replaceState({ ...defaultData(), settings: state.settings });
 }
 
+/** Replaces everything (import). Does nothing while newer progress is stored. */
 export function replaceAll(data: AppData): void {
-  setState({ ...data, bestStreak: Math.max(data.bestStreak, computeBestStreak(data.history)) });
+  replaceState({ ...data, bestStreak: Math.max(data.bestStreak, computeBestStreak(data.history)) });
 }
 
 // Keep tabs in sync if the app is open twice.
 if (typeof window !== 'undefined') {
-  window.addEventListener('storage', () => {
-    state = loadFromStorage(storage);
+  window.addEventListener('storage', (e) => {
+    if (e.key !== null && ![STORAGE_KEY, ...LEGACY_STORAGE_KEYS].includes(e.key)) return;
+    const next = loadFromStorage(storage);
+    problem = next.problem;
+    lastRaw = next.raw;
+    // If the other tab saved something we can't read, keep showing what we have.
+    if (!problem) state = withBadges(next.data);
     listeners.forEach((l) => l());
   });
 }

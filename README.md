@@ -313,6 +313,10 @@ automatically on first load, and older export files (v1–v3) can still be impor
   - A v1 drill selection covering all v1 spot types and positions becomes *Standard*; a narrowed selection becomes *Custom* with the same choices.
 - A saved quiz that no longer matches its lesson (e.g. after you edit the questions) is dropped. Best scores are unaffected.
 
+If the app finds progress it can't read (damaged, or saved by a newer version), it leaves it untouched and
+shows *Progress isn't being saved*, with a button to download a copy. The same warning appears when a save fails,
+for example because the browser's storage is full.
+
 To move progress between devices, use **Settings → Export progress**. That downloads a `.json` file;
 open the app on the other device and use **Settings → Import progress**. Import *replaces* that
 device's progress.
