@@ -13,6 +13,7 @@ import { MAX_REPORTS, type CheckupKind, type CheckupScope, type DeckRun, type Lo
 import { getLesson } from '../learn/lessons';
 import { recordQuiz } from '../learn/progress';
 import { advanceRun, answerRun, createQuizRun, finishRun, runScore, type QuizAnswer } from '../learn/quiz';
+import { classify } from '../poker/cards';
 import { closeness } from '../poker/dealer';
 import { grade, type Result } from '../poker/grading';
 import type { HistoryRecord, HistorySource } from '../poker/history';
@@ -30,6 +31,9 @@ import {
   saveToStorage,
   type StorageProblem,
 } from './persistence';
+import { idToCard, parseScenario } from '../postflop/scenario';
+import type { PostflopChoice, PostflopRecord, PostflopSnapshot, ScenarioAnalysis } from '../postflop/types';
+import { MAX_POSTFLOP_RECORDS, prunePostflopSessions } from './postflopData';
 import type { AppData, Settings, TrainerSnapshot } from './types';
 
 function openStorage(): Storage | undefined {
@@ -180,6 +184,71 @@ export function recordAnswer(record: HistoryRecord): void {
 export function saveTrainerSession(snapshot: TrainerSnapshot, record?: HistoryRecord): void {
   const base = record ? withAnswer(state, record) : state;
   setState({ ...base, trainer: pruneTrainerSessions({ ...base.trainer, [snapshot.key]: snapshot }) });
+}
+
+// ───────────── Postflop ─────────────
+
+/** Rough preflop equivalent of a postflop choice (deck answers need an ActionKind). */
+export const coarseAction = (choice: PostflopChoice): ActionKind =>
+  choice === 'fold' || choice === 'check' || choice === 'call' || choice === 'allin' ? choice : 'raise';
+
+/** The hand class of a scenario's hole cards ("AKs"), used as the review card's hand. */
+export function scenarioHand(scenarioId: string): string {
+  const s = parseScenario(scenarioId);
+  if (!s) throw new Error(`Invalid scenario: ${scenarioId}`);
+  return classify(idToCard(s.hole[0]), idToCard(s.hole[1]));
+}
+
+/** Build the record of a postflop answer from the coach's analysis. */
+export function postflopRecord(
+  analysis: ScenarioAnalysis,
+  choice: PostflopChoice,
+  extra: { source?: PostflopRecord['source']; lessonId?: string } = {},
+  now = Date.now(),
+): PostflopRecord | null {
+  const option = analysis.options.find((o) => o.choice === choice);
+  if (!option) return null;
+  return {
+    id: newId(),
+    ts: now,
+    scenarioId: analysis.scenarioId,
+    group: analysis.hand.group,
+    choice,
+    best: analysis.best,
+    result: option.result,
+    equity: Math.round(analysis.equity * 100) / 100,
+    ...extra,
+  };
+}
+
+/** Postflop answers have their own history: preflop history, rating and streak don't change. */
+function withPostflopAnswer(data: AppData, record: PostflopRecord): AppData {
+  const hand = scenarioHand(record.scenarioId);
+  const today = toLocalDate(record.ts);
+  const review =
+    record.source === 'review'
+      ? applyReview(data.review, reviewCardId(record.scenarioId, hand), passesReview(record.result), today, record.ts)
+      : record.result === 'mistake'
+        ? addMistake(data.review, record.scenarioId, hand, today, record.ts)
+        : data.review;
+  return { ...data, review, postflop: { ...data.postflop, records: [...data.postflop.records, record].slice(-MAX_POSTFLOP_RECORDS) } };
+}
+
+/** Save the postflop session; pass `record` when this change is an answer (saved together). */
+export function savePostflopSession(snapshot: PostflopSnapshot, record?: PostflopRecord): void {
+  const base = record ? withPostflopAnswer(state, record) : state;
+  const sessions = prunePostflopSessions(Object.values({ ...base.postflop.sessions, [snapshot.key]: snapshot }));
+  setState({ ...base, postflop: { ...base.postflop, sessions } });
+}
+
+/** Answer a postflop question in a lesson quiz. */
+export function answerPostflopQuiz(lessonId: string, analysis: ScenarioAnalysis, choice: PostflopChoice): void {
+  const run = state.quizzes[lessonId];
+  const record = postflopRecord(analysis, choice, { source: 'lesson', lessonId });
+  if (!run || !record) return;
+  const next = answerRun(run, { result: record.result, postflopChoice: choice });
+  if (next === run) return; // already answered
+  setState({ ...withPostflopAnswer(state, record), quizzes: { ...state.quizzes, [lessonId]: next } });
 }
 
 // ───────────── Lesson quizzes ─────────────

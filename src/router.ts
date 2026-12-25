@@ -6,6 +6,7 @@ import { useSyncExternalStore } from 'react';
 export type RoutePath =
   | '/'
   | '/train'
+  | '/postflop' // ?drills=&matchups=&roles=&groups=&facing=&label= (see postflop/drill.ts)
   | '/learn'
   | '/glossary'
   | '/ranges'
@@ -24,7 +25,7 @@ export interface Route {
   params: URLSearchParams;
 }
 
-const PATHS: RoutePath[] = ['/', '/train', '/learn', '/glossary', '/ranges', '/stats', '/settings', '/checkup', '/report', '/review', '/daily', '/progress', '/design'];
+const PATHS: RoutePath[] = ['/', '/train', '/postflop', '/learn', '/glossary', '/ranges', '/stats', '/settings', '/checkup', '/report', '/review', '/daily', '/progress', '/design'];
 
 function readHash(): string {
   return window.location.hash.replace(/^#/, '') || '/';

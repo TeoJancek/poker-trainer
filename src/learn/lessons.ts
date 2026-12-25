@@ -18,12 +18,17 @@
 import type { HandClass } from '../poker/cards';
 import type { DrillConfig } from '../poker/drill';
 import type { ActionKind } from '../poker/spots';
+import type { PostflopChoice, PostflopDrillConfig } from '../postflop/types';
 
 export type LessonVisual =
   | { kind: 'table'; spotId: string; caption?: string }
   | { kind: 'grid'; spotIds: string[]; caption?: string }
   | { kind: 'anatomy'; caption?: string }
-  | { kind: 'sizes'; caption?: string };
+  | { kind: 'sizes'; caption?: string }
+  /** Example flops (card codes such as "Ah7c2d") with their texture. */
+  | { kind: 'boards'; boards: string[]; caption?: string }
+  /** Pot odds per bet size. */
+  | { kind: 'potOdds'; caption?: string };
 
 export interface QuizIntro {
   title: string;
@@ -43,6 +48,8 @@ interface QuestionBase {
 export type QuizQuestion =
   | (QuestionBase & { kind: 'hand'; spotId: string; hand: HandClass; answer: ActionKind })
   | (QuestionBase & { kind: 'random'; drill: DrillConfig })
+  /** A fixed postflop scenario; the coach must grade every listed answer Good. */
+  | (QuestionBase & { kind: 'postflop'; scenarioId: string; answers: PostflopChoice[] })
   | (QuestionBase & { kind: 'choice'; prompt: string; options: string[]; answer: number; explanation: string });
 
 export interface Lesson {
@@ -55,6 +62,8 @@ export interface Lesson {
   intro: QuizIntro;
   questions: QuizQuestion[];
   practice: DrillConfig;
+  /** Set on postflop lessons: "Practice this spot" opens this postflop drill instead of `practice`. */
+  postflopPractice?: PostflopDrillConfig;
 }
 
 export const LESSONS: Lesson[] = [

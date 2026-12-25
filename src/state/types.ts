@@ -7,6 +7,8 @@ import type { HistoryRecord } from '../poker/history';
 import type { TrainingMode } from '../poker/modes';
 import type { Position } from '../poker/positions';
 import type { ActionKind, SpotType } from '../poker/spots';
+import type { PostflopData } from '../postflop/types';
+import type { SoundSettings } from '../sound/types';
 
 export interface Settings {
   /** Last chosen training mode (used by "Start training"). */
@@ -20,9 +22,10 @@ export interface Settings {
   fourColorDeck: boolean;
   /** Learn: open every lesson regardless of progress. */
   unlockAllLessons: boolean;
+  sound: SoundSettings;
 }
 
-export const DATA_VERSION = 4;
+export const DATA_VERSION = 5;
 
 /** A trainer session, saved so it survives visiting another tab or reloading. One per drill. */
 export interface TrainerSnapshot {
@@ -67,4 +70,7 @@ export interface AppData {
   daily: DailyState;
   /** Earned badges (id → unix ms). */
   badges: EarnedBadges;
+  // ── v5: postflop ──
+  /** Postflop answers and trainer sessions. Kept apart from history, rating and checkups. */
+  postflop: PostflopData;
 }

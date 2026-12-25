@@ -13,6 +13,10 @@
  *       "checkup" | "review" | "daily" and history.checkupId. Same key.
  *       Older versions keep everything; the review deck is seeded with your recent mistakes
  *       (last REVIEW_SEED_DAYS days, at most REVIEW_SEED_MAX, due today).
+ *   5 — postflop: postflop (answers and trainer sessions), settings.sound; review cards and deck items
+ *       may hold postflop scenario ids, quiz items may be postflop questions. Everything else is
+ *       unchanged from 4. Stored in IndexedDB (see database.ts); the version 4 text stays under its
+ *       old key as a backup.
  */
 import { addDays, isLocalDate, toLocalDate } from '../coach/dates';
 import { reviewCardId } from '../coach/review';
@@ -52,6 +56,10 @@ import { isTrainingMode, type TrainingMode } from '../poker/modes';
 import { POSITIONS, isPosition, type Position } from '../poker/positions';
 import { START_RATING } from '../poker/rating';
 import { ACTION_KINDS, CORE_SPOT_TYPES, SPOT_TYPES, getSpot, type SpotType } from '../poker/spots';
+import { isScenarioId } from '../postflop/scenario';
+import { POSTFLOP_CHOICES } from '../postflop/types';
+import { DEFAULT_SOUND_SETTINGS } from '../sound/types';
+import { parsePostflop, parseSound } from './postflopData';
 import { DATA_VERSION, type AppData, type Settings, type TrainerSnapshot } from './types';
 
 export const STORAGE_KEY = 'preflop-trainer:data';
@@ -74,12 +82,13 @@ export const DEFAULT_SETTINGS: Settings = {
   dealing: 'close',
   fourColorDeck: false,
   unlockAllLessons: false,
+  sound: DEFAULT_SOUND_SETTINGS,
 };
 
 export function defaultData(): AppData {
   return {
     version: DATA_VERSION,
-    settings: { ...DEFAULT_SETTINGS, spotTypes: [...DEFAULT_SETTINGS.spotTypes], positions: [...DEFAULT_SETTINGS.positions] },
+    settings: { ...DEFAULT_SETTINGS, spotTypes: [...DEFAULT_SETTINGS.spotTypes], positions: [...DEFAULT_SETTINGS.positions], sound: { ...DEFAULT_SOUND_SETTINGS } },
     history: [],
     rating: START_RATING,
     bestStreak: 0,
@@ -90,6 +99,7 @@ export function defaultData(): AppData {
     review: { cards: {}, retired: 0 },
     daily: { days: {} },
     badges: {},
+    postflop: { records: [], sessions: {} },
   };
 }
 
@@ -123,6 +133,7 @@ function parseSettings(raw: unknown, version: number): Settings {
     dealing: includes(DEALING_MODES, raw.dealing) ? raw.dealing : DEFAULT_SETTINGS.dealing,
     fourColorDeck: typeof raw.fourColorDeck === 'boolean' ? raw.fourColorDeck : DEFAULT_SETTINGS.fourColorDeck,
     unlockAllLessons: typeof raw.unlockAllLessons === 'boolean' ? raw.unlockAllLessons : DEFAULT_SETTINGS.unlockAllLessons,
+    sound: parseSound(raw.sound),
   };
 }
 
@@ -184,6 +195,7 @@ function parseCards(raw: unknown): [Card, Card] | null {
 function parseQuizItem(raw: unknown): QuizItem | null {
   if (!isObject(raw)) return null;
   if (raw.kind === 'choice') return { kind: 'choice' };
+  if (raw.kind === 'postflop') return isScenarioId(raw.scenarioId) ? { kind: 'postflop', scenarioId: raw.scenarioId } : null;
   if (raw.kind !== 'hand' || typeof raw.spotId !== 'string' || !getSpot(raw.spotId)) return null;
   if (typeof raw.hand !== 'string' || !ALL_HANDS.includes(raw.hand)) return null;
   const cards = parseCards(raw.cards);
@@ -196,8 +208,12 @@ function parseQuizAnswer(raw: unknown): QuizAnswer | null {
   if (includes(ACTION_KINDS, raw.action)) a.action = raw.action;
   if (typeof raw.ratingDelta === 'number') a.ratingDelta = raw.ratingDelta;
   if (typeof raw.choice === 'number') a.choice = raw.choice;
+  if (includes(POSTFLOP_CHOICES, raw.postflopChoice)) a.postflopChoice = raw.postflopChoice;
   return a;
 }
+
+/** "random" questions are dealt as hands. */
+const quizKind = (kind: string) => (kind === 'random' ? 'hand' : kind);
 
 /**
  * A saved quiz run is kept only if it still fits its lesson (same number and kinds of questions)
@@ -211,7 +227,7 @@ export function parseQuizRun(raw: unknown): QuizRun | null {
   if (items.length !== lesson.questions.length) return null;
   for (let i = 0; i < items.length; i++) {
     const item = items[i];
-    if (!item || (item.kind === 'choice') !== (lesson.questions[i].kind === 'choice')) return null;
+    if (!item || quizKind(item.kind) !== quizKind(lesson.questions[i].kind)) return null;
   }
   const answers = raw.answers.map(parseQuizAnswer);
   if (answers.some((a) => a === null) || answers.length > items.length) return null;
@@ -291,8 +307,9 @@ const num = (v: unknown, fallback = 0) => (typeof v === 'number' && Number.isFin
 const str = (v: unknown, fallback = '') => (typeof v === 'string' ? v : fallback);
 const isHand = (v: unknown): v is string => typeof v === 'string' && ALL_HANDS.includes(v);
 
-function parseHandItem(raw: unknown): { spotId: string; hand: string; cards: [Card, Card] } | null {
-  if (!isObject(raw) || typeof raw.spotId !== 'string' || !getSpot(raw.spotId) || !isHand(raw.hand)) return null;
+function parseHandItem(raw: unknown, allowPostflop = false): { spotId: string; hand: string; cards: [Card, Card] } | null {
+  if (!isObject(raw) || typeof raw.spotId !== 'string' || !isHand(raw.hand)) return null;
+  if (!getSpot(raw.spotId) && !(allowPostflop && isScenarioId(raw.spotId))) return null;
   const cards = parseCards(raw.cards);
   return cards ? { spotId: raw.spotId, hand: raw.hand, cards } : null;
 }
@@ -306,7 +323,7 @@ function parseAnswerBase(raw: unknown): CheckupAnswer | null {
 export function parseCheckupRun(raw: unknown): CheckupRun | undefined {
   if (!isObject(raw) || typeof raw.id !== 'string' || !Array.isArray(raw.items) || !Array.isArray(raw.answers)) return undefined;
   if (raw.kind !== 'full' && raw.kind !== 'quick') return undefined;
-  const items = raw.items.map(parseHandItem);
+  const items = raw.items.map((i) => parseHandItem(i));
   const answers = raw.answers.map(parseAnswerBase);
   if (!items.length || items.some((i) => !i) || answers.some((a) => !a) || answers.length > items.length) return undefined;
   return {
@@ -437,7 +454,8 @@ function parseReports(raw: unknown): LeakReport[] {
 }
 
 function parseReviewCard(raw: unknown): ReviewCard | null {
-  if (!isObject(raw) || typeof raw.spotId !== 'string' || !getSpot(raw.spotId) || !isHand(raw.hand) || !isLocalDate(raw.due)) return null;
+  if (!isObject(raw) || typeof raw.spotId !== 'string' || !isHand(raw.hand) || !isLocalDate(raw.due)) return null;
+  if (!getSpot(raw.spotId) && !isScenarioId(raw.spotId)) return null;
   const card: ReviewCard = {
     id: reviewCardId(raw.spotId, raw.hand),
     spotId: raw.spotId,
@@ -480,7 +498,7 @@ export function seedReviewDeck(history: readonly HistoryRecord[], now: number): 
 }
 
 function parseDeckItem(raw: unknown): DeckItem | null {
-  const base = parseHandItem(raw);
+  const base = parseHandItem(raw, true);
   if (!base || !isObject(raw)) return null;
   const origin = raw.origin === 'review' || raw.origin === 'leak' || raw.origin === 'weak' ? raw.origin : 'weak';
   const item: DeckItem = { ...base, origin };
@@ -494,7 +512,10 @@ export function parseDeckRun(raw: unknown): DeckRun | undefined {
   if (!isObject(raw) || typeof raw.id !== 'string' || (raw.kind !== 'review' && raw.kind !== 'daily') || !isLocalDate(raw.date)) return undefined;
   if (!Array.isArray(raw.items) || !Array.isArray(raw.answers)) return undefined;
   const items = raw.items.map(parseDeckItem);
-  const answers = raw.answers.map(parseAnswerBase);
+  const answers = raw.answers.map((a): DeckAnswer | null => {
+    const base = parseAnswerBase(a);
+    return base && isObject(a) && includes(POSTFLOP_CHOICES, a.choice) ? { ...base, choice: a.choice } : base;
+  });
   if (!items.length || items.some((i) => !i) || answers.some((a) => !a)) return undefined;
   const position = Math.floor(num(raw.position, -1));
   if (position < 0 || position >= items.length || answers.length > items.length) return undefined;
@@ -544,7 +565,7 @@ export function parseAppData(raw: unknown, now: number = Date.now()): AppData {
   if (!isObject(raw)) throw new Error('Not a progress file.');
   const data = isObject(raw.data) && raw.app === EXPORT_APP_ID ? raw.data : raw;
   const version = data.version;
-  if (version !== 1 && version !== 2 && version !== 3 && version !== 4) throw new Error(`Unsupported progress version: ${String(version)}`);
+  if (version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5) throw new Error(`Unsupported progress version: ${String(version)}`);
   if (!Array.isArray(data.history)) throw new Error('Progress file has no history.');
   const history = data.history.map(parseRecord).filter((r): r is HistoryRecord => r !== null).slice(-MAX_HISTORY);
   const result: AppData = {
@@ -560,6 +581,7 @@ export function parseAppData(raw: unknown, now: number = Date.now()): AppData {
     review: version >= 4 ? parseReviewDeck(data.review) : seedReviewDeck(history, now),
     daily: version >= 4 ? parseDaily(data.daily) : { days: {} },
     badges: version >= 4 ? parseBadges(data.badges) : {},
+    postflop: parsePostflop(data.postflop),
   };
   if (version >= 4) {
     const checkup = parseCheckupRun(data.checkup);

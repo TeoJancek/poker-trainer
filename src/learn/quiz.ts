@@ -9,11 +9,12 @@ import { spotsForDrill } from '../poker/drill';
 import { grade, type Result } from '../poker/grading';
 import { getFrequencies } from '../poker/ranges';
 import { getSpot, type ActionKind } from '../poker/spots';
+import type { PostflopChoice } from '../postflop/types';
 import type { Lesson, QuizQuestion } from './lessons';
 import { quizScore } from './progress';
 
 /** A question as dealt for one run (hands and cards fixed, so a resumed quiz shows the same cards). */
-export type QuizItem = { kind: 'hand'; spotId: string; hand: HandClass; cards: [Card, Card] } | { kind: 'choice' };
+export type QuizItem = { kind: 'hand'; spotId: string; hand: HandClass; cards: [Card, Card] } | { kind: 'choice' } | { kind: 'postflop'; scenarioId: string };
 
 export interface QuizAnswer {
   result: Result;
@@ -22,6 +23,8 @@ export interface QuizAnswer {
   ratingDelta?: number;
   /** Multiple choice: the option picked. */
   choice?: number;
+  /** Postflop questions: what you did. */
+  postflopChoice?: PostflopChoice;
 }
 
 export interface QuizRun {
@@ -40,6 +43,7 @@ export interface QuizRun {
 export function createQuizRun(lesson: Lesson, random: RandomFn = Math.random, now = Date.now()): QuizRun {
   const items = lesson.questions.map((q): QuizItem => {
     if (q.kind === 'choice') return { kind: 'choice' };
+    if (q.kind === 'postflop') return { kind: 'postflop', scenarioId: q.scenarioId };
     if (q.kind === 'hand') return { kind: 'hand', spotId: q.spotId, hand: q.hand, cards: dealCardsForHand(q.hand, random) };
     const d = deal(spotsForDrill(q.drill), 'close', random, { pureOnly: q.drill.pureOnly });
     return { kind: 'hand', spotId: d.spot.id, hand: d.hand, cards: d.cards };
