@@ -728,3 +728,8 @@
     align-items: start;
   }
 }
+
+/* Leave room for the pinned "Progress isn't being saved" line when the app scrolls to feedback. */
+html:has([data-storage-warning]) {
+  scroll-padding-top: 2.5rem;
+}

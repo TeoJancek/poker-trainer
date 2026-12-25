@@ -101,9 +101,30 @@ describe('persistence', () => {
     expect(() => parseAppData({ version: 1 })).toThrow();
   });
 
-  it('falls back to defaults on corrupt storage', () => {
-    expect(loadFromStorage({ getItem: () => '{not json' })).toEqual(defaultData());
-    expect(loadFromStorage(undefined)).toEqual(defaultData());
+  it('starts empty, without a problem, when nothing is saved', () => {
+    expect(loadFromStorage(undefined)).toEqual({ data: defaultData(), problem: null, raw: null });
+    expect(loadFromStorage({ getItem: () => null })).toEqual({ data: defaultData(), problem: null, raw: null });
+  });
+
+  it('reports saved progress it cannot use instead of treating it as empty', () => {
+    const load = (raw: string) => loadFromStorage({ getItem: () => raw });
+    const newer = JSON.stringify({ version: 5, hands: 'some future shape' });
+    expect(load(newer)).toEqual({ data: defaultData(), problem: 'newer', raw: newer });
+    for (const raw of ['{not json', 'null', '{"version":4}', '{"version":"5","history":[]}']) {
+      expect(load(raw)).toEqual({ data: defaultData(), problem: 'unreadable', raw });
+    }
+  });
+
+  it('does not fall back to old v1 data when the current save cannot be used', () => {
+    const store: Record<string, string> = { [STORAGE_KEY]: '{not json', [LEGACY_STORAGE_KEYS[0]]: JSON.stringify(v1Data({})) };
+    expect(loadFromStorage({ getItem: (k) => store[k] ?? null })).toMatchObject({ problem: 'unreadable', data: { history: [] } });
+  });
+
+  it('reports storage the browser refuses to read', () => {
+    const getItem = () => {
+      throw new Error('denied');
+    };
+    expect(loadFromStorage({ getItem })).toMatchObject({ problem: 'unreadable', raw: null });
   });
 });
 
@@ -134,8 +155,8 @@ describe('migration from v1', () => {
   it('reads the legacy storage key when there is no v2 data yet', () => {
     const store: Record<string, string> = { [LEGACY_STORAGE_KEYS[0]]: JSON.stringify(v1Data(fullV1)) };
     const loaded = loadFromStorage({ getItem: (k) => store[k] ?? null });
-    expect(loaded.version).toBe(4);
-    expect(loaded.rating).toBe(1100);
+    expect(loaded.data.version).toBe(4);
+    expect(loaded.data.rating).toBe(1100);
   });
 
   it('prefers v2 data over the legacy key', () => {
@@ -143,7 +164,7 @@ describe('migration from v1', () => {
       [STORAGE_KEY]: JSON.stringify(sample()),
       [LEGACY_STORAGE_KEYS[0]]: JSON.stringify(v1Data(fullV1)),
     };
-    expect(loadFromStorage({ getItem: (k) => store[k] ?? null }).rating).toBe(1042.5);
+    expect(loadFromStorage({ getItem: (k) => store[k] ?? null }).data.rating).toBe(1042.5);
   });
 });
 
@@ -170,7 +191,7 @@ describe('migration from v2', () => {
 
   it('reads v2 data saved under the current key', () => {
     const store: Record<string, string> = { [STORAGE_KEY]: JSON.stringify(v2) };
-    expect(loadFromStorage({ getItem: (k) => store[k] ?? null }).lessons.rfi.bestScore).toBe(3.5);
+    expect(loadFromStorage({ getItem: (k) => store[k] ?? null }).data.lessons.rfi.bestScore).toBe(3.5);
   });
 });
 

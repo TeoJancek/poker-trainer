@@ -58,7 +58,7 @@ export const STORAGE_KEY = 'preflop-trainer:data';
 /** Keys used by older versions; read once and migrated (left in place as a backup). */
 export const LEGACY_STORAGE_KEYS = ['preflop-trainer:v1'];
 export const EXPORT_APP_ID = 'preflop-trainer';
-/** Older answers are dropped beyond this many to keep localStorage small (~2–3 MB max). */
+/** Older answers are dropped beyond this many so a save still fits in localStorage (a full history is ~4.5 MB; browsers allow ~5 MB). */
 export const MAX_HISTORY = 20000;
 /** Saved trainer sessions kept (one per drill, most recent first). */
 export const MAX_TRAINER_SESSIONS = 6;
@@ -579,23 +579,73 @@ export function exportFileName(now = new Date()): string {
   return `preflop-trainer-progress-${now.toISOString().slice(0, 10)}.json`;
 }
 
-/** Load the current data, falling back to (and migrating) older storage keys. */
-export function loadFromStorage(storage: Pick<Storage, 'getItem'> | undefined): AppData {
-  for (const key of [STORAGE_KEY, ...LEGACY_STORAGE_KEYS]) {
-    try {
-      const text = storage?.getItem(key);
-      if (text) return parseAppData(JSON.parse(text));
-    } catch {
-      // corrupt entry — try the next key
-    }
-  }
-  return defaultData();
+/**
+ * Why progress on this device isn't being saved:
+ *   newer       — the saved progress was written by a newer version of the app
+ *   unreadable  — the saved progress is damaged (or the browser refused to hand it over)
+ *   save-failed — the last save didn't go through (storage full or unavailable)
+ */
+export type StorageProblem = 'newer' | 'unreadable' | 'save-failed';
+
+export interface StorageRead {
+  /** The saved progress, or defaults if there is none or it can't be used. */
+  data: AppData;
+  problem: Exclude<StorageProblem, 'save-failed'> | null;
+  /** The stored text exactly as found, or null if there is none. */
+  raw: string | null;
 }
 
-export function saveToStorage(storage: Pick<Storage, 'setItem'> | undefined, data: AppData): void {
+function readSavedText(raw: string): StorageRead {
   try {
-    storage?.setItem(STORAGE_KEY, JSON.stringify(data));
+    const json: unknown = JSON.parse(raw);
+    if (isObject(json) && typeof json.version === 'number' && json.version > DATA_VERSION) {
+      return { data: defaultData(), problem: 'newer', raw };
+    }
+    return { data: parseAppData(json), problem: null, raw };
   } catch {
-    // Storage full or unavailable (e.g. private mode) — progress just won't persist.
+    return { data: defaultData(), problem: 'unreadable', raw };
+  }
+}
+
+/**
+ * Load the current data, or migrate it from an older storage key if there is none yet. When there is
+ * saved progress that can't be used, `problem` says why, and it must not be overwritten.
+ */
+export function loadFromStorage(storage: Pick<Storage, 'getItem'> | undefined): StorageRead {
+  try {
+    for (const key of [STORAGE_KEY, ...LEGACY_STORAGE_KEYS]) {
+      const raw = storage?.getItem(key);
+      if (raw) return readSavedText(raw);
+    }
+  } catch {
+    // Reading is blocked, so there may be progress we can't see.
+    return { data: defaultData(), problem: 'unreadable', raw: null };
+  }
+  return { data: defaultData(), problem: null, raw: null };
+}
+
+/**
+ * Save, unless that would overwrite progress this version can't read. `lastRaw` is the stored text as
+ * this tab last read or wrote it: if it has changed since (another tab may be running a newer version
+ * of the app), it's checked before it's replaced.
+ */
+export function saveToStorage(
+  storage: Pick<Storage, 'getItem' | 'setItem'> | undefined,
+  data: AppData,
+  lastRaw: string | null,
+): { problem: StorageProblem | null; raw: string | null } {
+  if (!storage) return { problem: 'save-failed', raw: lastRaw };
+  try {
+    const current = storage.getItem(STORAGE_KEY);
+    if (current && current !== lastRaw) {
+      const { problem } = readSavedText(current);
+      if (problem) return { problem, raw: current };
+    }
+    const raw = JSON.stringify(data);
+    storage.setItem(STORAGE_KEY, raw);
+    return { problem: null, raw };
+  } catch {
+    // Storage full or unavailable (e.g. private mode). What was saved before is still there.
+    return { problem: 'save-failed', raw: lastRaw };
   }
 }

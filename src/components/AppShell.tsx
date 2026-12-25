@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { href, useRoute, type RoutePath } from '../router';
 import { useIsFocusMode } from './focus';
 import { BookIcon, ChartIcon, ChevronLeftIcon, GearIcon, GridIcon, HomeIcon, PlayIcon, type IconComponent } from './icons';
+import { StorageWarning } from './StorageWarning';
 import { cx } from './theme';
 
 const NAV: { path: RoutePath; label: string; Icon: IconComponent }[] = [
@@ -76,6 +77,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           focus ? 'pb-[max(1.5rem,env(safe-area-inset-bottom))]' : 'pb-[calc(88px+env(safe-area-inset-bottom))] topnav:pt-0 topnav:pb-12',
         )}
       >
+        <StorageWarning />
         {children}
       </main>
 
