@@ -9,8 +9,11 @@ const TEXT: Record<StorageProblem, string> = {
     'The progress on this device is from a newer version of the app. It’s safe and hasn’t been changed. Reload to get the latest version; until then, nothing you do here is saved.',
   unreadable:
     'The progress on this device can’t be read. It hasn’t been changed, but nothing you do here is saved. Download a copy, then import a backup or reset progress in Settings.',
+<<<<<<< HEAD
   unavailable:
     'This browser can’t open your saved progress right now. It hasn’t been changed, but nothing you do here is saved. Close the app and open it again.',
+=======
+>>>>>>> origin/main
   'save-failed':
     'This browser’s storage is full or blocked. Export your progress before you close the app, or you’ll lose what’s new.',
 };
@@ -35,7 +38,11 @@ export function StorageWarning() {
       <div className="flex flex-wrap items-center gap-3 px-3 pt-2">
         <p className="min-w-52 flex-1 text-caption text-muted">{TEXT[problem]}</p>
         <div className="flex gap-2">
+<<<<<<< HEAD
           {(problem === 'newer' || problem === 'unavailable') && (
+=======
+          {problem === 'newer' && (
+>>>>>>> origin/main
             <Button size="sm" onClick={() => window.location.reload()}>
               Reload
             </Button>
