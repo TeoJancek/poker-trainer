@@ -100,6 +100,7 @@ function explainCall({ result, ev }: OptionNumbers, ctx: Context): string {
   }
   const raised = numbers.options.find((o) => o.choice === best)!;
   if (strong) return `Calling is OK with ${pct(numbers.equity)} equity, but ${raise} gets more money in: you still have ${pct(raised.equityWhenCalled!)} when called.`;
+  if (result === 'mixed' && extra < 0) return `${price(ctx)}, but hitting your hand can win more chips later, so calling is OK. ${capitalize(raise)} is better: villain folds about ${pct(raised.foldFrequency!)} of the time.`;
   if (result === 'mixed') return `${price(ctx)}, so calling is OK. ${capitalize(raise)} is better: villain folds about ${pct(raised.foldFrequency!)} of the time.`;
   return `${price(ctx)}: too little for just a call. ${capitalize(raise)} is better, because villain folds about ${pct(raised.foldFrequency!)} of the time.`;
 }
@@ -122,6 +123,7 @@ function explainRaise(o: OptionNumbers, ctx: Context): string {
   if (best === 'fold') return `You have only ${pct(called)} equity when this raise gets called, and villain doesn't fold often enough. Fold instead.`;
   if (called >= 0.5) return `One pair doesn't want a huge pot: a raise folds out the bluffs you beat. ${capitalize(DOING[best])} is better.`;
   if (hand.group === 'air' || hand.group === 'weakDraw' || hand.group === 'strongDraw') return `You have only ${pct(called)} equity when this raise gets called. ${capitalize(DOING[best])} is better.`;
+  if (called >= 0.45) return `A raise folds out hands you beat and leaves you about even when called (${pct(called)} equity). ${capitalize(DOING[best])} is better and keeps the bluffs in.`;
   return `Mostly better hands continue: you have only ${pct(called)} equity when called. ${capitalize(DOING[best])} is better and keeps the bluffs in.`;
 }
 
@@ -136,7 +138,10 @@ function explainAllIn(o: OptionNumbers, ctx: Context): string {
   }
   const chips = (x: number) => `${Math.round(x * 10) / 10}bb`;
   const instead = `${capitalize(DOING[numbers.best])} is better.`;
-  if (called >= 0.5) return `Too big: villain folds about ${pct(o.foldFrequency!)} of the time, so your strong hand rarely gets paid. ${instead}`;
+  if (called >= 0.5) {
+    if (o.foldFrequency! > 0.75) return `Too big: villain folds about ${pct(o.foldFrequency!)} of the time, so your strong hand rarely gets paid. ${instead}`;
+    return `Too big: you risk ${chips(risk)} to win ${chips(spot.pot)}, and villain folds weaker hands that would call a normal bet. ${instead}`;
+  }
   return `You risk ${chips(risk)} to win ${chips(spot.pot)}, and when villain calls you have only ${pct(called)} equity. ${instead}`;
 }
 
@@ -200,7 +205,8 @@ function explainBet(o: OptionNumbers, ctx: Context): string {
       return `Betting is OK, but you have only ${pct(called)} equity when called. Checking is a little better.`;
     }
     if (equity >= 0.15) return `Worse hands fold and better ones call: your equity drops from ${pct(equity)} to ${pct(called)} when this bet gets called. Check instead.`;
-    return `Villain folds only about ${pct(folds)} of the time and you have ${pct(called)} equity when called. Check instead.`;
+    if (Math.round(folds * 100) < Math.round(needed * 100)) return `This bet needs ${pct(needed)} folds to break even and gets only about ${pct(folds)}. You have ${pct(called)} equity when called. Check instead.`;
+    return `Villain folds about ${pct(folds)} of the time, but you have only ${pct(called)} equity when called${last ? '' : " and those hands won't fold easily later"}. Check instead.`;
   }
 
   const bigger = size > (SIZE[best] ?? 9);

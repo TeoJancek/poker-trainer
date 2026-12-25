@@ -16,6 +16,9 @@ const at = ({ x, y }: Point): CSSProperties => ({ left: `${x}%`, top: `${y}%` })
 
 const betSide = ({ x }: Point) => (x < 40 ? 'left' : x > 60 ? 'right' : undefined);
 
+/** With a board, the tags of the bottom and top seats sit beside them, opposite the dealer button. */
+const tagSide = (slot: number) => (slot === 0 ? 'left' : slot === 3 ? 'right' : undefined);
+
 function Amount({ value, unit }: { value: number; unit: string }) {
   return (
     <>
@@ -25,7 +28,8 @@ function Amount({ value, unit }: { value: number; unit: string }) {
   );
 }
 
-function Seat({ seat, hero, point }: { seat: TableSeat; hero: boolean; point: Point }) {
+/** `tagSide`: where the action tag goes when there's no room below the seat (cards or a bet are there). */
+function Seat({ seat, hero, point, tagSide }: { seat: TableSeat; hero: boolean; point: Point; tagSide?: 'left' | 'right' }) {
   return (
     <div className="pt-seat" data-hero={hero || undefined} data-active={seat.active || undefined} data-folded={seat.folded || undefined} style={at(point)}>
       <div className="pt-pod">
@@ -34,7 +38,7 @@ function Seat({ seat, hero, point }: { seat: TableSeat; hero: boolean; point: Po
       </div>
       {seat.name && <span className="pt-pod-pos">{seat.label}</span>}
       {!seat.folded && (seat.action || seat.tag) && (
-        <span className="pt-tag" data-tone={seat.action ? seat.actionTone : undefined}>
+        <span className="pt-tag" data-side={tagSide} data-tone={seat.action ? seat.actionTone : undefined}>
           {seat.action ?? seat.tag}
         </span>
       )}
@@ -104,7 +108,7 @@ export function TableView({ model, fourColor, dealKey }: TableViewProps) {
       )}
 
       {seats.map((seat, i) => (
-        <Seat key={seat.id} seat={seat} hero={seat.id === model.heroId} point={layout.slots[slots[i]].seat} />
+        <Seat key={seat.id} seat={seat} hero={seat.id === model.heroId} point={layout.slots[slots[i]].seat} tagSide={board && tagSide(slots[i])} />
       ))}
     </div>
   );

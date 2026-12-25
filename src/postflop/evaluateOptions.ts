@@ -169,6 +169,8 @@ const GAPS = { flop: { good: 0.045, ok: 0.16 }, turn: { good: 0.045, ok: 0.16 },
 const FOLD_GAPS = { good: 0.02, ok: 0.08 };
 /** Letting go of a hand that has nothing yet costs little: more room for a fold to be OK. */
 const WEAK_FOLD_OK = 0.12;
+/** How far a strong draw may be below the pot odds for a flop call to still be OK. */
+const DRAW_ROOM = 0.03;
 
 interface Context {
   spot: PostflopSituation;
@@ -246,13 +248,17 @@ function floor(o: OptionNumbers, ctx: Context): Result {
   if (o.choice === 'call') {
     if (group === 'monster') return street === 'flop' && texture.wetness === 'dry' ? 'correct' : 'mixed';
     // A call that makes money is never a mistake, even if raising is better.
-    if (group === 'strongDraw' && street === 'flop' && equity >= potOdds) return 'correct';
+    if (group === 'strongDraw' && street === 'flop') {
+      if (equity >= potOdds) return 'correct';
+      // A little short of the price: hitting the draw wins more later.
+      if (equity >= potOdds - DRAW_ROOM) return 'mixed';
+    }
     if (o.ev >= FOLD_GAPS.good * spot.pot) return 'mixed';
   }
   // With the best hands a big bet is always fine.
   if (group === 'monster' && equity >= 0.85 && (o.choice === 'b75' || (o.choice === 'b100' && street === 'river'))) return 'correct';
   if (BET_SIZES.includes(o.choice) && VALUE_GROUPS.includes(group) && o.equityWhenCalled! >= 0.5) {
-    return street === 'flop' && texture.wetness === 'dry' && o.choice === 'b33' ? 'correct' : 'mixed';
+    return street === 'flop' && texture.wetness === 'dry' && (o.choice === 'b33' || o.choice === 'b50') ? 'correct' : 'mixed';
   }
   return 'mistake';
 }
@@ -290,6 +296,16 @@ function grade(options: OptionNumbers[], ctx: Context): PostflopChoice {
     const near = [BET_SIZES[n - 1], BET_SIZES[n + 1]];
     if (options.some((o) => near.includes(o.choice) && o.result === 'correct')) options[i].result = 'mixed';
   });
+  // Before the river, a smaller bluff can't be a blunder when a bigger one is fine: it risks less.
+  if (ctx.spot.street !== 'river' && !VALUE_GROUPS.includes(ctx.hand.group)) {
+    let biggerIsFine = false;
+    for (const size of [...BET_SIZES].reverse()) {
+      const i = options.findIndex((o) => o.choice === size);
+      if (i < 0) continue;
+      if (options[i].result !== 'mistake') biggerIsFine = true;
+      else if (biggerIsFine && limits[i].high !== 'mistake') options[i].result = 'mixed';
+    }
+  }
   const gaps = GAPS[ctx.spot.street];
   // An option that was marked down or up shows an EV that fits its grade.
   for (const o of options) {

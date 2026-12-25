@@ -17,9 +17,12 @@ const CASES: [string, string, Expected][] = [
   ['queen high on a dry ace-high flop: small bet or check', 'cbet:BTNvBB:pfr:QsJd:Ah7c2d:x', { correct: ['b33'], fine: ['check'], mistake: ['b100', 'allin'] }],
   ['nothing on a wet low flop gives up', 'cbet:BTNvBB:pfr:AsKd:8h7h6d:x', { correct: ['check'], mistake: ['b100', 'allin'] }],
   ['a small pair below an ace keeps the pot small', 'cbet:BTNvBB:pfr:3s3d:Ah7c2d:x', { correct: ['check', 'b33'], mistake: ['b100', 'allin'] }],
+  ['a set on a dry flop can bet any size', 'cbet:COvBB:pfr:KsKc:3hKd6h:x', { correct: ['b33', 'b50', 'b75', 'b100'], mistake: ['allin'] }],
+  ['a small bluff isn’t worse than a bigger one', 'cbet:COvBTN:pfr:AhJs:8c7cQs:', { correct: ['check'], fine: ['b33', 'b50'], mistake: ['allin'] }],
   ['a set on a wet flop bets big', 'cbet:BTNvBB:pfr:8s8d:8h7h5c:x', { correct: ['b75'], fine: ['b50', 'b100'], mistake: ['check', 'allin'] }],
   ['jacks on a wet low flop bet, out of position too', 'cbet:COvBTN:pfr:JsJd:9h7h4c:', { correct: ['b75'], fine: ['b50'], mistake: ['allin'] }],
   // Facing a c-bet
+  ['an open-ender just short of the price may call', 'vsCbet:COvBB:caller:9c8c:7hTd7s:x-b100', { correct: ['raise'], fine: ['call'], mistake: ['fold'] }],
   ['top pair never folds to a c-bet', 'vsCbet:BTNvBB:caller:AhTd:Ts6c2d:x-b75', { correct: ['call'], mistake: ['fold', 'allin'] }],
   ['nothing folds to a pot-sized c-bet', 'vsCbet:BTNvBB:caller:7s6s:AhKdQc:x-b100', { correct: ['fold'], mistake: ['call', 'raise', 'allin'] }],
   ['second pair calls a small c-bet', 'vsCbet:BTNvBB:caller:9s8s:Kh9d3c:x-b33', { correct: ['call'], mistake: ['fold', 'allin'] }],

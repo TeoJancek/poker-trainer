@@ -971,6 +971,20 @@
     font-weight: 700;
     white-space: nowrap;
   }
+  .pt-tag[data-side] {
+    top: 50%;
+    translate: 0 -50%;
+  }
+  .pt-tag[data-side='left'] {
+    right: calc(100% - 1.2cqw);
+    left: auto;
+  }
+  .pt-tag[data-side='right'] {
+    left: calc(100% - 1.2cqw);
+  }
+  .pt-seat:has(.pt-tag[data-side]) .pt-pod {
+    padding-bottom: 0;
+  }
   .pt-tag[data-tone='passive'] {
     background: var(--color-act-call);
     color: var(--color-mint-ink);
@@ -978,6 +992,29 @@
   .pt-tag[data-tone='aggressive'] {
     background: var(--color-act-raise);
     color: #1a0a04;
+  }
+
+  /* Tables on the smallest phones: text can't shrink further, so show less and spread it out. */
+  @container (max-width: 250px) {
+    .pt-pot-total,
+    .pt-pot-chips,
+    .pt-bet svg {
+      display: none;
+    }
+    .pt-pod {
+      height: 28px;
+      gap: 1px;
+    }
+    .pt-pot-pill {
+      height: 16px;
+    }
+    .pt-bet {
+      margin-top: 2px;
+    }
+    .pt-pot,
+    .pt-board {
+      margin-top: 4px;
+    }
   }
 }
 

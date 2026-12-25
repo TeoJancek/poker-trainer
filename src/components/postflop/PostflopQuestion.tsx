@@ -188,7 +188,8 @@ function Question({
         <div className="text-right short:row-span-2">{headerRight}</div>
         <p className="col-span-2 text-caption leading-snug text-muted short:col-span-1">
           {history.map((part, i) => (
-            <span key={i}>
+            // The table shows this street too, so small phones leave it out.
+            <span key={i} className={cx(i > 1 && i === history.length - 1 && '[@media(orientation:portrait)_and_(max-width:767px)_and_(max-height:719px)]:hidden')}>
               {part.street && <span className="font-semibold text-ink">{STREET_NAMES[part.street]}: </span>}
               {part.text}{' '}
             </span>

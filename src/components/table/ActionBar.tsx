@@ -55,7 +55,7 @@ export function ActionBar({ actions, onAction, disabled }: ActionBarProps) {
             {a.shortcut && (
               <kbd
                 aria-hidden="true"
-                className="absolute top-1.5 right-1.5 hidden min-w-4.5 rounded-[5px] border border-current/25 px-1 font-sans text-[10px] leading-4 font-semibold opacity-70 can-hover:block"
+                className="absolute right-1 bottom-1 hidden min-w-4.5 rounded-[5px] border border-current/25 px-1 font-sans text-[10px] leading-4 font-semibold opacity-70 can-hover:block"
               >
                 {a.shortcut}
               </kbd>

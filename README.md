@@ -19,7 +19,7 @@ You get a spot, pick an action and get instant feedback. Play money only: there 
 - **Three new lessons:** equity and pot odds, c-betting and board texture, and when to keep betting on the turn and river.
 - **Sound:** short, soft sounds made with the Web Audio API (no audio files). Settings has on/off, volume, and separate toggles for UI and game sounds. Nothing plays before your first tap.
 - **New table, cards and action bar.** Sizes are always "raise to" totals, with what they add: *3-bet to 10bb, adds 9bb*.
-- **Safer saves:** progress now lives in IndexedDB, which has much more room than localStorage.
+- **Safer saves:** progress now lives in IndexedDB, which has much more room than localStorage. The last answer is kept even if you close the app right after it, and two open tabs add to each other’s progress.
 
 ### v3: your personal coach
 
@@ -353,7 +353,9 @@ A postflop leak needs at least 8 answers in the same kind of spot (from your las
 ## Progress and devices
 
 Progress (every answer, rating, streaks, lesson scores, settings, checkups and leak reports, the review deck, daily drills, badges, postflop answers) is stored on each device, in your browser's IndexedDB
-(`localStorage` if the browser has no IndexedDB).
+(`localStorage` if the browser has no IndexedDB). The latest changes are also noted in `localStorage`
+(key `streetwise:unsaved`) until they're saved, so closing the app right after an answer doesn't lose it.
+A failed save is tried again by itself.
 
 Quizzes in progress and trainer sessions are saved too, so a reload or a visit to another tab picks up
 where you were: the same question or hand, and the same session score. The trainer keeps one session
