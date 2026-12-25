@@ -1,4 +1,4 @@
-/** Lesson quiz scoring, unlocking and completion. Pure functions. */
+/** Lesson quiz scoring and completion. Pure functions. Tracks and unlocking: tracks.ts. */
 import { RESULT_SCORE, type Result } from '../poker/grading';
 
 export const QUIZ_LENGTH = 5;
@@ -44,19 +44,7 @@ export function recordQuiz(map: LessonProgressMap, lessonId: string, score: numb
   };
 }
 
-/** Lessons unlock in order: the first is always open, each next one once the previous is completed. */
-export function isUnlocked(lessonIds: readonly string[], index: number, map: LessonProgressMap, unlockAll: boolean): boolean {
-  if (unlockAll || index <= 0) return true;
-  return isCompleted(map[lessonIds[index - 1]]);
-}
-
 export function completionPercent(lessonIds: readonly string[], map: LessonProgressMap): number {
   if (lessonIds.length === 0) return 0;
   return Math.round((lessonIds.filter((id) => isCompleted(map[id])).length / lessonIds.length) * 100);
-}
-
-/** Index of the lesson to continue with: the first one not completed (or the last). */
-export function continueIndex(lessonIds: readonly string[], map: LessonProgressMap): number {
-  const i = lessonIds.findIndex((id) => !isCompleted(map[id]));
-  return i === -1 ? lessonIds.length - 1 : i;
 }

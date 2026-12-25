@@ -69,7 +69,7 @@ describe('progress in IndexedDB', () => {
     const old = v4(20_000);
     items.set(STORAGE_KEY, old);
     let app = await openApp();
-    expect(app.getAppData()).toMatchObject({ version: 5, rating: 1234 });
+    expect(app.getAppData()).toMatchObject({ version: 6, rating: 1234 });
     await app.savesSettled();
     expect((await savedData()).history).toHaveLength(20_000);
     app.updateSettings({ fourColorDeck: true });
@@ -94,9 +94,9 @@ describe('progress in IndexedDB', () => {
     const app = await openApp();
     app.recordAnswer(hand(1));
     await app.savesSettled();
-    const newer = JSON.stringify({ version: 6, future: true });
+    const newer = JSON.stringify({ version: 7, future: true });
     const other = await openDatabase(factory);
-    await other.write(newer, 6, (await other.read())!.rev);
+    await other.write(newer, 7, (await other.read())!.rev);
     app.recordAnswer(hand(2));
     await app.savesSettled();
     expect(app.getStorageProblem()).toBe('newer');
@@ -137,7 +137,7 @@ describe('progress in IndexedDB', () => {
     const app = await openApp();
     app.recordAnswer(hand(5));
     expect(app.getStorageProblem()).toBeNull();
-    expect(JSON.parse(items.get(STORAGE_KEY)!)).toMatchObject({ version: 5, history: { length: 3 } });
+    expect(JSON.parse(items.get(STORAGE_KEY)!)).toMatchObject({ version: 6, history: { length: 3 } });
   });
 });
 
@@ -180,6 +180,17 @@ describe('closing the app right after an answer', () => {
     expect(app.getAppData()).toMatchObject({ rating: 1235, history: { length: 3 }, settings: { fourColorDeck: true } });
     await app.savesSettled();
     expect((await savedData()).history).toHaveLength(3);
+  });
+
+  it('opens the next lesson when a quiz from before the tracks was only in the journal', async () => {
+    items.set(STORAGE_KEY, v4(2));
+    let app = await openApp();
+    await app.savesSettled();
+    const lesson = { bestScore: 4, attempts: 1, lastPlayed: 1 };
+    items.set(JOURNAL_KEY, JSON.stringify({ version: 5, tab: 'old', rev: 1, parts: [], removed: {}, data: { ...JSON.parse(v4(0)), version: 5, lessons: { 'positions-grid': lesson, rfi: lesson } } }));
+    app = await openApp();
+    expect(app.getAppData().lessons).toMatchObject({ rfi: lesson });
+    expect(app.getAppData().openLessons).toEqual(['positions-grid', 'rfi', 'sizing']);
   });
 
   it('doesn’t bring answers back after a reset, and ignores a damaged journal', async () => {

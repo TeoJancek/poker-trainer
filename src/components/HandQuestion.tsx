@@ -11,7 +11,7 @@ import { SpotInfoSheet } from './Glossary';
 import { ArrowRightIcon, CheckIcon, EyeOffIcon, InfoIcon, TargetIcon } from './icons';
 import { PlayingCard } from './PlayingCard';
 import { PokerTable } from './PokerTable';
-import { isModalOpen } from './Sheet';
+import { isModalOpen, isOwnKey } from './Sheet';
 import { KeepWords } from './table/KeepWords';
 import { cx } from './theme';
 import { Kbd } from './ui';
@@ -99,7 +99,7 @@ export function HandQuestion({
   // Keyboard shortcuts: F / C / R / A to act, Space / Enter / N for next. Paused while a sheet is open.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || isModalOpen()) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || isModalOpen() || isOwnKey(e)) return;
       const target = e.target as HTMLElement | null;
       if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
       const key = e.key.toUpperCase();

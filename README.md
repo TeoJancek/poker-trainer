@@ -55,7 +55,13 @@ You get a spot, pick an action and get instant feedback. Play money only: there 
 
 ### Training
 
-- **Training modes** (picked on Home or in Settings; the last one is remembered):
+- **Train hub:** a switch at the top picks the section, *Preflop* or *Postflop*. Each has its own title, picker and progress.
+  - *Preflop*: a training mode, a quick drill (RFI, vs Open, BB Defense, vs 3-bet, vs Limpers, Squeeze, 4-bets, Mixed) or the Checkup.
+  - *Postflop*: C-bet, Facing a c-bet, Turn, River or Mixed, and which seats are in the pot.
+  - Your last choice in each section is pre-selected, but nothing is dealt until you tap **Start**. Switching sections never starts a drill.
+  - Drills you leave are kept (the 6 latest per section): the section shows **Resume** with the hands and accuracy so far. If the picked drill is in progress, the big button is *Resume* and *Start over* begins a new session. Your answers stay in your history either way.
+  - Links from the coach (*Fix it*, *Practice this spot*, *Drill*) open exactly the drill they name.
+- **Training modes** (picked in Train → Preflop or in Settings; the last one is remembered):
   - *Beginner*: RFI and BB defense vs a single open only. You're only dealt clear-cut hands (one action ≥ 85%), and the feedback explains the basic idea in simple words.
   - *Standard*: RFI, facing an open, BB defense and facing a 3-bet, mixed hands included.
   - *Advanced*: Standard plus every new spot below, always weighted toward close decisions.
@@ -84,28 +90,23 @@ You get a spot, pick an action and get instant feedback. Play money only: there 
   - Squeezes are the normal 3-bet + one open size per caller.
   - Cold 4-bets are about 2.5× the 3-bet in position and 2.8× out of position.
   - A 5-bet is all-in (100bb).
-- **Learn:** a 13-lesson course:
-  1. Positions & the grid
-  2. RFI
-  3. Bet sizing
-  4. Facing an open
-  5. BB defense & pot odds
-  6. Facing a 3-bet
-  7. Limpers
-  8. Squeezes
-  9. 4-bets & 5-bet all-ins
-  10. Common low-stakes mistakes
-  11. Postflop basics: equity and pot odds
-  12. C-betting and board texture
-  13. Turn and river: when to keep betting
+- **Learn:** 14 lessons in three tracks:
+
+  | Track | Lessons |
+  | --- | --- |
+  | Fundamentals | Positions and the hand grid · Bet sizing · Pot odds and equity basics |
+  | Preflop | RFI · Facing an open · BB defense · Facing a 3-bet · Limpers · Squeezes · 4-bets · Common mistakes |
+  | Postflop | Equity and pot odds in practice · C-betting and board texture · Turn and river |
+
+  - Each track card shows its progress and a *Continue* button for its next lesson. A *Recommended next lesson* card is at the top.
+  - Finish Fundamentals to open Preflop and Postflop, which you can then do side by side. Lessons inside a track unlock in order.
+  - *Settings → Unlock all lessons* opens everything.
 
   Each lesson has four steps:
   1. A short read with diagrams (range grids, a table, the grid anatomy, a sizing table).
   2. A **quiz intro** card: what the quiz covers and 2–3 points to focus on.
-  3. **5 questions written for that lesson.** Most are hand-picked hands that test the lesson's points, such as A5s vs A5o, or the same K5s in the BB vs the button and vs UTG. Some lessons add one random hand. The concept lessons (1, 3, 5, 10) mix in multiple-choice questions. Every answer shows the normal explanation plus "Remember from the lesson: …".
+  3. **5 questions written for that lesson.** Most are hand-picked hands that test the lesson's points, such as A5s vs A5o, or the same K5s in the BB vs the button and vs UTG. Some lessons add one random hand. The concept lessons mix in multiple-choice questions. Every answer shows the normal explanation plus "Remember from the lesson: …".
   4. Your score (pass = 3/5; mixed counts ½) with *Next lesson*, *Retry* and *Practice this spot*.
-
-  Lessons unlock in order; *Settings → Unlock all lessons* skips that. The course page shows checkmarks, % complete and your best score per lesson.
 
   **Quizzes are saved as you go.** If you leave mid-quiz (another tab, a link, closing the app), the lesson and the Learn page show *Resume quiz (question 3/5)* with the same cards, or *Restart*.
 
@@ -186,11 +187,13 @@ src/
     leaks.ts              postflop leaks
   sound/                  Web Audio sounds: recipes, engine, React hooks
   bots/types.ts           bot interface (for play mode, not built yet)
+  train/train.ts          the Train sections: remembered choices, links, sessions in progress
   learn/
+    tracks.ts             ← TRACKS: which lessons are in which track, unlocking, next lesson
     postflopLessons.ts    the three postflop lessons
     lessons.ts            ← ALL LESSON CONTENT (one object per lesson)
     glossary.ts           ← glossary terms + which terms each spot type shows
-    progress.ts           quiz scoring, unlocking, completion
+    progress.ts           quiz scoring, completion
     quiz.ts               quiz runs: deal the questions, answer, advance, finish (saved + resumable)
   coach/                  v3 coach: pure TypeScript, unit-tested
     types.ts              shared types (checkups, leak reports, review deck, daily drill, badges)
@@ -347,7 +350,7 @@ A postflop leak needs at least 8 answers in the same kind of spot (from your las
     - `{ kind: 'choice', prompt, options, answer, explanation }`: multiple choice; `answer` is the option index.
   - Tests also check that every focus point is tested.
   - `practice`: the `DrillConfig` behind *Practice this spot*.
-- Reorder the array to reorder the course.
+- `src/learn/tracks.ts` says which track each lesson is in, and in what order. To add a track (e.g. Tournaments), add an entry there and an icon in `LearnHome.tsx`. Every lesson must be in exactly one track; a test checks this.
 - **Glossary:** `src/learn/glossary.ts`. `SPOT_TYPE_TERMS` picks which terms the trainer shows when you tap a spot label.
 
 ## Progress and devices
@@ -361,8 +364,9 @@ Quizzes in progress and trainer sessions are saved too, so a reload or a visit t
 where you were: the same question or hand, and the same session score. The trainer keeps one session
 per drill, for the 6 most recent drills.
 
-The save format is versioned (`version: 5`). Older data is migrated automatically on first load, and
-older export files (v1–v4) can still be imported. The app never overwrites progress it can't read:
+The save format is versioned (`version: 6`). Older data is migrated automatically on first load, and
+older export files (v1–v5) can still be imported. The app never overwrites progress it can't read:
+- **v5 → v6:** everything is kept, best scores included. Lessons you could already open before the tracks stay open, even if their track is still locked. Your last training mode is pre-selected in Train.
 - **v4 → v5:** everything is kept. Postflop answers start empty and sounds are on at a low volume. The old save stays in `localStorage` (key `preflop-trainer:data`) as a backup and is no longer updated.
 - **v3 → v4:** everything is kept (history, rating, streaks, lesson scores, settings, quiz and trainer resume state). The review deck starts with your distinct mistakes from the last 14 days (at most 40), due today. There are no checkups, daily drills or badges yet; badges you already qualify for (e.g. 500 hands) are awarded on first load.
 - **v2 → v4:** everything is kept (history, rating, lesson scores, settings). It starts with no quiz or trainer session in progress.

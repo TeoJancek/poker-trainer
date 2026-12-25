@@ -15,7 +15,7 @@ import { TermCard } from '../Glossary';
 import { isWide } from '../HandQuestion';
 import { ArrowRightIcon, InfoIcon, RefreshIcon, TargetIcon } from '../icons';
 import { PlayingCard } from '../PlayingCard';
-import { Sheet, isModalOpen } from '../Sheet';
+import { Sheet, isModalOpen, isOwnKey } from '../Sheet';
 import { ActionBar } from '../table/ActionBar';
 import { TableView } from '../table/TableView';
 import { cx } from '../theme';
@@ -133,7 +133,7 @@ function Question({
   // Keyboard: F fold, C check/call, 1–4 bet sizes, R raise, A all-in; Space / Enter / N for next.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || isModalOpen()) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || isModalOpen() || isOwnKey(e)) return;
       const target = e.target as HTMLElement | null;
       if (target && ['INPUT', 'TEXTAREA', 'SELECT', 'SUMMARY'].includes(target.tagName)) return;
       const key = e.key.toUpperCase();

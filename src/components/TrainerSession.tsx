@@ -15,6 +15,7 @@ import { difficultyFor, ratingDelta } from '../poker/rating';
 import { getSpot, type ActionKind, type Spot } from '../poker/spots';
 import { getAppData, newId, saveTrainerSession } from '../state/store';
 import type { TrainerSnapshot } from '../state/types';
+import { trainerKey } from '../train/train';
 
 export { newId } from '../state/store';
 
@@ -60,7 +61,7 @@ export interface TrainerSessionProps {
 }
 
 export function TrainerSession({ drill, dealing, fourColor }: TrainerSessionProps) {
-  const key = useMemo(() => JSON.stringify(drill), [drill]);
+  const key = useMemo(() => trainerKey(drill), [drill]);
   const spots = useMemo(() => spotsForDrill(drill), [drill]);
   const dealOptions = useMemo<DealOptions>(() => ({ pureOnly: drill.pureOnly, hands: drill.hands }), [drill.pureOnly, drill.hands]);
 

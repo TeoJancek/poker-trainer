@@ -5,8 +5,8 @@ import { useSyncExternalStore } from 'react';
 
 export type RoutePath =
   | '/'
-  | '/train'
-  | '/postflop' // ?drills=&matchups=&roles=&groups=&facing=&label= (see postflop/drill.ts)
+  | '/train' // the picker (?section=&pick=), or a preflop drill (see screens/Trainer.tsx)
+  | '/postflop' // a postflop drill: ?drills=&matchups=&roles=&groups=&facing=&label= (see postflop/drill.ts)
   | '/learn'
   | '/glossary'
   | '/ranges'
@@ -57,6 +57,11 @@ export function useRoute(): Route {
 export function href(path: RoutePath, params?: Record<string, string>): string {
   const query = params ? new URLSearchParams(params).toString() : '';
   return `#${path}${query ? `?${query}` : ''}`;
+}
+
+/** Follow a link made with `href`. */
+export function openHref(target: string): void {
+  window.location.hash = target.slice(1);
 }
 
 /** Go to a route. `replace` swaps the current history entry (Back skips it). */

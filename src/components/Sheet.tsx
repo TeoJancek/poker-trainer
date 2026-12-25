@@ -131,5 +131,8 @@ export function Sheet({
   );
 }
 
+/** True when Enter or Space belongs to the focused link or option, not to a keyboard shortcut. */
+export const isOwnKey = (e: KeyboardEvent): boolean => (e.key === 'Enter' || e.key === ' ') && e.target instanceof Element && e.target.closest('a, [role=radio]') !== null;
+
 /** True while a sheet/dialog is open — keyboard shortcuts should do nothing then. */
 export const isModalOpen = (): boolean => typeof document !== 'undefined' && document.querySelector('[aria-modal="true"]') !== null;

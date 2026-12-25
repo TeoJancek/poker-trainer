@@ -62,12 +62,12 @@ export function AppShell({ children }: { children: ReactNode }) {
                     href={href(p)}
                     aria-current={active ? 'page' : undefined}
                     className={cx(
-                      'relative flex h-10 items-center gap-2 rounded-xl px-2.5 text-sm font-semibold transition-colors duration-150 lg:px-3',
+                      'relative flex h-10 items-center gap-2 rounded-xl px-2.5 text-sm font-semibold transition-colors duration-150 lg:px-3 short:max-[739px]:w-11 short:max-[739px]:justify-center',
                       active ? 'bg-surface-2 text-ink shadow-[inset_0_0_0_1px_var(--color-line)]' : 'text-muted hover:bg-surface/80 hover:text-ink',
                     )}
                   >
                     <Icon width={17} height={17} className={active ? 'text-mint' : undefined} strokeWidth={active ? 2.1 : 1.8} />
-                    {label}
+                    <span className="short:max-[739px]:sr-only">{label}</span>
                     {active && <span aria-hidden="true" className="absolute inset-x-3 -bottom-[9px] h-0.5 rounded-full bg-mint short:-bottom-[5px]" />}
                   </a>
                 );

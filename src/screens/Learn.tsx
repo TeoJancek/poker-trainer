@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { PageHeader } from '../components/AppShell';
 import { ChoiceQuestion } from '../components/ChoiceQuestion';
 import type { AnswerInfo } from '../components/FeedbackPanel';
 import { GlossarySheet } from '../components/Glossary';
@@ -15,13 +14,12 @@ import {
   InfoIcon,
   ListIcon,
   LockIcon,
-  PlayTriangleIcon,
   RefreshIcon,
   StarIcon,
   XIcon,
 } from '../components/icons';
 import { LessonVisualView, RichText } from '../components/LessonContent';
-import { postflopHref } from '../components/postflop/drills';
+import { LearnHome, ResumeCard, restartQuiz, resumeHref } from '../components/learn/LearnHome';
 import { PostflopQuestion } from '../components/postflop/PostflopQuestion';
 import { optionText } from '../components/postflop/table';
 import { usePostflopAnswer } from '../components/postflop/useAnalysis';
@@ -38,20 +36,16 @@ import {
   ProgressRing,
   RESULT_META,
   SectionHeader,
-  cardClass,
   stagger,
 } from '../design';
 import { cx } from '../components/theme';
-import { LESSONS, LESSON_IDS, getLesson, rememberLine, type Lesson } from '../learn/lessons';
+import { getLesson, rememberLine, type Lesson } from '../learn/lessons';
+import { isLessonOpen, isTrackCompleted, learnerOf, lessonAfter, lessonPlace, trackOf, unlockHint } from '../learn/tracks';
 import {
   PASS_SCORE,
   QUIZ_LENGTH,
-  completionPercent,
-  continueIndex,
   formatScore,
-  isCompleted,
   isPassed,
-  isUnlocked,
 } from '../learn/progress';
 import { gradeChoice, gradeHand, isAnswered, isLastQuestion, questionNumber, runScore, type QuizRun } from '../learn/quiz';
 import { closeness } from '../poker/dealer';
@@ -62,20 +56,13 @@ import { getSpot, type ActionKind } from '../poker/spots';
 import { scenarioHand, parseScenario, scenarioTitle, situationOf } from '../postflop/scenario';
 import { POSTFLOP_RESULT_LABELS, type PostflopChoice, type ScenarioAnalysis } from '../postflop/types';
 import { href, navigate, useRoute } from '../router';
-import { advanceQuiz, answerPostflopQuiz, answerQuiz, finishQuiz, getAppData, startQuiz, useAppData } from '../state/store';
+import { advanceQuiz, answerPostflopQuiz, answerQuiz, finishQuiz, getAppData, useAppData } from '../state/store';
+import { postflopHref } from '../train/train';
 
 export function LearnScreen() {
   const { params } = useRoute();
   const lesson = getLesson(params.get('lesson') ?? '');
-  return lesson ? <LessonView key={lesson.id} lesson={lesson} /> : <LessonList />;
-}
-
-// ───────────────────────────── Course overview ─────────────────────────────
-
-/** Start a lesson's quiz from question 1 and open it. */
-function restartQuiz(lessonId: string, replace = false) {
-  startQuiz(lessonId);
-  navigate('/learn', { lesson: lessonId, step: 'quiz' }, { replace });
+  return lesson ? <LessonView key={lesson.id} lesson={lesson} /> : <LearnHome />;
 }
 
 /** "Practice this spot": the endless trainer for a lesson, preflop or postflop. */
@@ -84,186 +71,6 @@ const practiceHref = (lesson: Lesson) =>
 
 /** Half points are called "Mixed" before the flop and "OK" after it. */
 const halfPointLabel = (lesson: Lesson) => (lesson.postflopPractice ? POSTFLOP_RESULT_LABELS.mixed : 'Mixed');
-
-const resumeHref = (lessonId: string) => href('/learn', { lesson: lessonId, step: 'quiz' });
-
-function ResumeCard({ run }: { run: QuizRun }) {
-  const lesson = getLesson(run.lessonId);
-  if (!lesson) return null;
-  return (
-    <Card tone="accent" className="flex animate-slide-up flex-col gap-3 sm:flex-row sm:items-center">
-      <div className="flex min-w-0 flex-1 items-center gap-3.5">
-        <IconBadge icon={PlayTriangleIcon} tone="mint" />
-        <div className="min-w-0">
-          <div className="text-caption font-semibold text-mint">Quiz in progress</div>
-          <div className="truncate text-[15px] font-semibold">
-            Lesson {LESSON_IDS.indexOf(lesson.id) + 1}: {lesson.title}
-          </div>
-          <div className="text-caption text-muted tabular">
-            Question {questionNumber(run)}/{run.items.length} · {formatScore(runScore(run))} points so far
-          </div>
-        </div>
-      </div>
-      <div className="flex shrink-0 gap-2">
-        <DSLinkButton
-          href={resumeHref(lesson.id)}
-          variant="primary"
-          size="md"
-          className="h-11 flex-1 text-sm sm:flex-none"
-          trailingIcon={<ArrowRightIcon strokeWidth={2.4} />}
-        >
-          Resume ({questionNumber(run)}/{run.items.length})
-        </DSLinkButton>
-        <DSButton size="md" className="h-11 text-sm" leadingIcon={<RefreshIcon />} onClick={() => restartQuiz(lesson.id)}>
-          Restart
-        </DSButton>
-      </div>
-    </Card>
-  );
-}
-
-function LessonList() {
-  const { lessons: progress, settings, quizzes } = useAppData();
-  const inProgress = Object.values(quizzes)
-    .filter((r) => !r.finished)
-    .sort((a, b) => b.updatedAt - a.updatedAt);
-  const percent = completionPercent(LESSON_IDS, progress);
-  const done = LESSON_IDS.filter((id) => isCompleted(progress[id])).length;
-  const next = LESSONS[continueIndex(LESSON_IDS, progress)];
-
-  return (
-    <div className="space-y-5">
-      <PageHeader
-        title="Learn"
-        subtitle="A step-by-step course from preflop to the river. Read, then answer 5 questions."
-        action={
-          <DSLinkButton href={href('/glossary')} size="sm" leadingIcon={<BookIcon />} className="shrink-0">
-            Glossary
-          </DSLinkButton>
-        }
-      />
-
-      <Card tone="accent" padding="lg" className="flex flex-col gap-5 sm:flex-row sm:items-center">
-        <div className="flex min-w-0 flex-1 items-center gap-4">
-          <ProgressRing value={percent} size={76} label="Course progress" glow={percent > 0}>
-            <span className="num text-lg leading-none font-bold">{percent}%</span>
-          </ProgressRing>
-          <div className="min-w-0 flex-1">
-            <div className="eyebrow text-muted">Course progress</div>
-            <div className="mt-1 text-heading">
-              {done === 0 ? 'Start with the basics' : done === LESSONS.length ? 'Course complete' : `Next: ${next.title}`}
-            </div>
-            <div className="mt-0.5 text-caption text-muted tabular">
-              {done}/{LESSONS.length} lessons passed
-            </div>
-          </div>
-        </div>
-        <DSLinkButton
-          href={href('/learn', { lesson: next.id })}
-          variant="primary"
-          size="lg"
-          className="shrink-0 sm:px-7"
-          trailingIcon={<ArrowRightIcon strokeWidth={2.4} />}
-        >
-          {done === 0 ? 'Start course' : done === LESSONS.length ? 'Review' : 'Continue'}
-        </DSLinkButton>
-      </Card>
-
-      {inProgress.map((run) => (
-        <ResumeCard key={run.lessonId} run={run} />
-      ))}
-
-      <ol className="grid gap-2.5 md:grid-cols-2">
-        {LESSONS.map((lesson, i) => {
-          const p = progress[lesson.id];
-          const run = quizzes[lesson.id];
-          const running = run && !run.finished ? run : undefined;
-          const completed = isCompleted(p);
-          const unlocked = isUnlocked(LESSON_IDS, i, progress, settings.unlockAllLessons);
-          const inner = (
-            <>
-              <span
-                className={cx(
-                  'flex size-11 shrink-0 items-center justify-center rounded-[14px] text-[15px] font-bold tabular',
-                  completed ? 'bg-success-soft text-success' : unlocked ? 'bg-mint-soft text-mint' : 'bg-surface-3 text-faint',
-                )}
-              >
-                {completed ? (
-                  <CheckIcon width={20} height={20} strokeWidth={2.6} />
-                ) : unlocked ? (
-                  i + 1
-                ) : (
-                  <LockIcon width={18} height={18} />
-                )}
-                <span className="sr-only">{completed ? ' (passed)' : unlocked ? '' : ' (locked)'}</span>
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-[15.5px] leading-snug font-semibold">
-                  <span className="text-faint tabular">{i + 1}. </span>
-                  {lesson.title}
-                </span>
-                <span className="mt-0.5 block text-caption leading-snug text-muted">
-                  {unlocked ? lesson.summary : 'Pass the previous lesson to unlock.'}
-                </span>
-              </span>
-              {running ? (
-                <Badge tone="mint" icon={PlayTriangleIcon} size="sm">
-                  Quiz {questionNumber(running)}/{running.items.length}
-                </Badge>
-              ) : (
-                p && (
-                  <Badge tone={completed ? 'success' : 'neutral'} icon={completed ? StarIcon : undefined} size="sm">
-                    Best {formatScore(p.bestScore)}/{QUIZ_LENGTH}
-                  </Badge>
-                )
-              )}
-              {unlocked && (
-                <ChevronRightIcon
-                  width={18}
-                  height={18}
-                  className="hidden shrink-0 text-faint transition-transform duration-150 group-hover:translate-x-0.5 sm:block"
-                />
-              )}
-            </>
-          );
-          return (
-            <li key={lesson.id} className="animate-slide-up" style={stagger(i, 30)}>
-              {unlocked ? (
-                <a
-                  href={href('/learn', { lesson: lesson.id })}
-                  className={cardClass({
-                    interactive: true,
-                    className: 'group flex h-full items-center gap-3.5',
-                  })}
-                >
-                  {inner}
-                </a>
-              ) : (
-                <div
-                  aria-disabled="true"
-                  className={cardClass({
-                    className: 'flex h-full items-center gap-3.5 border-line/60 bg-surface/50 shadow-none',
-                  })}
-                >
-                  {inner}
-                </div>
-              )}
-            </li>
-          );
-        })}
-      </ol>
-      {!settings.unlockAllLessons && (
-        <p className="text-center text-caption text-faint">
-          Already know the basics? Turn on “Unlock all lessons” in{' '}
-          <a href={href('/settings')} className="relative hit-44 font-semibold text-muted underline underline-offset-2 hover:text-ink">
-            Settings
-          </a>
-          .
-        </p>
-      )}
-    </div>
-  );
-}
 
 // ───────────────────────────── One lesson: read → intro → quiz → result ─────────────────────────────
 //
@@ -309,8 +116,8 @@ const STEPS: { id: 'read' | 'quiz' | 'result'; label: string }[] = [
 function LessonView({ lesson }: { lesson: Lesson }) {
   const { params } = useRoute();
   const data = useAppData();
-  const index = LESSON_IDS.indexOf(lesson.id);
-  const unlocked = isUnlocked(LESSON_IDS, index, data.lessons, data.settings.unlockAllLessons);
+  const learner = learnerOf(data);
+  const unlocked = isLessonOpen(lesson.id, learner);
   const run = data.quizzes[lesson.id];
   const view = resolveView(params.get('step'), run);
   const fromCoach = params.get('from') === 'coach';
@@ -328,15 +135,15 @@ function LessonView({ lesson }: { lesson: Lesson }) {
   if (!unlocked && !viaCoach) {
     return (
       <div className="space-y-5">
-        <LessonTopBar index={index} view={null} />
+        <LessonTopBar lesson={lesson} view={null} />
         <Card>
           <EmptyState
             icon={LockIcon}
             tone="neutral"
             title={`${lesson.title} is locked`}
-            text={`Pass the previous lesson first (at least ${PASS_SCORE}/${QUIZ_LENGTH}).`}
+            text={`${unlockHint(lesson.id, learner)} You pass a lesson with ${PASS_SCORE}/${QUIZ_LENGTH} or more.`}
             action={
-              <DSLinkButton href={href('/learn')} variant="primary">
+              <DSLinkButton href={href('/learn', { track: trackOf(lesson.id).id })} variant="primary">
                 All lessons
               </DSLinkButton>
             }
@@ -351,7 +158,7 @@ function LessonView({ lesson }: { lesson: Lesson }) {
     <p className="mt-3 flex items-start gap-2 rounded-tile border border-info/25 bg-info-soft px-3.5 py-2.5 text-caption text-muted">
       <InfoIcon width={16} height={16} className="mt-px shrink-0 text-info" />
       <span>
-        Opened from your leak report — normally unlocked after lesson <span className="tabular">{index}</span>.
+        Opened from your leak report. {unlockHint(lesson.id, learner)}
       </span>
     </p>
   );
@@ -359,41 +166,44 @@ function LessonView({ lesson }: { lesson: Lesson }) {
     <div>
       {view === 'read' && (
         <>
-          <LessonTopBar index={index} view={view} />
+          <LessonTopBar lesson={lesson} view={view} />
           {coachNote}
-          <ReadStep lesson={lesson} index={index} run={unfinished} />
+          <ReadStep lesson={lesson} run={unfinished} />
         </>
       )}
       {view === 'intro' && (
         <>
-          <LessonTopBar index={index} view={view} />
+          <LessonTopBar lesson={lesson} view={view} />
           {coachNote && <div className="mx-auto max-w-2xl">{coachNote}</div>}
           <IntroStep lesson={lesson} run={unfinished} />
         </>
       )}
-      {view === 'quiz' && run && <QuizStep lesson={lesson} index={index} run={run} />}
+      {view === 'quiz' && run && <QuizStep lesson={lesson} run={run} />}
       {view === 'result' && run && (
         <>
-          <LessonTopBar index={index} view={view} />
-          <ResultStep lesson={lesson} index={index} run={run} best={data.lessons[lesson.id]?.bestScore ?? 0} />
+          <LessonTopBar lesson={lesson} view={view} />
+          <ResultStep lesson={lesson} run={run} best={data.lessons[lesson.id]?.bestScore ?? 0} />
         </>
       )}
     </div>
   );
 }
 
-function LessonTopBar({ index, view, onGlossary }: { index: number; view: View | null; onGlossary?: () => void }) {
+function LessonTopBar({ lesson, view, onGlossary }: { lesson: Lesson; view: View | null; onGlossary?: () => void }) {
   const current = view === 'intro' ? 'quiz' : view;
   const at = STEPS.findIndex((x) => x.id === current);
+  const track = trackOf(lesson.id);
   return (
     <div className={cx('flex items-center justify-between gap-3 pt-4 topnav:pt-6', view === 'quiz' ? 'short:pt-1!' : 'short:pt-3')}>
       <a
-        href={href('/learn')}
+        href={href('/learn', { track: track.id })}
         className="relative hit-44 -ml-2 inline-flex h-10 items-center gap-1 rounded-xl px-2 text-sm font-semibold text-muted short:h-8 transition-colors duration-150 hover:text-ink"
       >
         <ChevronLeftIcon width={18} height={18} />
-        Lesson <span className="tabular">{index + 1}</span>
-        <span className="hidden sm:inline"> of {LESSONS.length}</span>
+        {track.name}
+        <span className="tabular text-faint">
+          {track.lessons.indexOf(lesson.id) + 1}/{track.lessons.length}
+        </span>
       </a>
       <div className="flex items-center gap-2">
         {current && (
@@ -447,7 +257,7 @@ function ResumeButtons({ lesson, run }: { lesson: Lesson; run: QuizRun }) {
   );
 }
 
-function ReadStep({ lesson, index, run }: { lesson: Lesson; index: number; run: QuizRun | undefined }) {
+function ReadStep({ lesson, run }: { lesson: Lesson; run: QuizRun | undefined }) {
   const visuals = lesson.visuals ?? [];
   const actions = run ? (
     <ResumeButtons lesson={lesson} run={run} />
@@ -476,7 +286,7 @@ function ReadStep({ lesson, index, run }: { lesson: Lesson; index: number; run: 
       )}
       <div className={cx('mt-3 grid gap-5', visuals.length > 0 && 'lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-8')}>
         <article className="min-w-0 animate-fade-in">
-          <p className="eyebrow text-mint">Lesson {index + 1}</p>
+          <p className="eyebrow text-mint">{lessonPlace(lesson.id)}</p>
           <h1 className="mt-1.5 text-title">{lesson.title}</h1>
           <RichText text={lesson.body} className="mt-4 max-w-[68ch]" />
           <div className="mt-6 hidden gap-2.5 lg:flex">{actions}</div>
@@ -586,7 +396,7 @@ function QuizProgress({ run }: { run: QuizRun }) {
   );
 }
 
-function QuizStep({ lesson, index, run }: { lesson: Lesson; index: number; run: QuizRun }) {
+function QuizStep({ lesson, run }: { lesson: Lesson; run: QuizRun }) {
   const { settings } = useAppData();
   const [glossaryOpen, setGlossaryOpen] = useState(false);
   const question = lesson.questions[run.position];
@@ -658,7 +468,7 @@ function QuizStep({ lesson, index, run }: { lesson: Lesson; index: number; run: 
 
   return (
     <>
-      <LessonTopBar index={index} view="quiz" onGlossary={() => setGlossaryOpen(true)} />
+      <LessonTopBar lesson={lesson} view="quiz" onGlossary={() => setGlossaryOpen(true)} />
       {item.kind === 'hand' ? (
         <HandQuestion
           spot={getSpot(item.spotId)!}
@@ -732,10 +542,13 @@ function PostflopQuizQuestion({
   );
 }
 
-function ResultStep({ lesson, index, run, best }: { lesson: Lesson; index: number; run: QuizRun; best: number }) {
+function ResultStep({ lesson, run, best }: { lesson: Lesson; run: QuizRun; best: number }) {
   const score = runScore(run);
   const passed = isPassed(score);
-  const nextLesson = LESSONS[index + 1];
+  const data = useAppData();
+  const track = trackOf(lesson.id);
+  const trackDone = isTrackCompleted(track, data.lessons);
+  const nextLesson = lessonAfter(lesson.id, learnerOf(data));
 
   return (
     <div className="mx-auto max-w-2xl space-y-5 pt-4 pb-4">
@@ -764,9 +577,9 @@ function ResultStep({ lesson, index, run, best }: { lesson: Lesson; index: numbe
         </div>
         <p className="relative mt-3 text-body text-muted">
           {passed
-            ? nextLesson
-              ? `${nextLesson.title} is unlocked.`
-              : 'You finished the whole course!'
+            ? !nextLesson
+              ? 'You finished the whole course!'
+              : `${trackDone ? `${track.name} is complete. ` : ''}Next: ${nextLesson.title}.`
             : `Score ${PASS_SCORE}/${QUIZ_LENGTH} or more to pass. ${halfPointLabel(lesson)} answers count ½.`}
           {best > score && ` Best: ${formatScore(best)}/${QUIZ_LENGTH}.`}
         </p>
@@ -863,7 +676,7 @@ function ResultStep({ lesson, index, run, best }: { lesson: Lesson; index: numbe
         <DSLinkButton href={href('/learn', { lesson: lesson.id })} size="lg" leadingIcon={<BookIcon />}>
           Read again
         </DSLinkButton>
-        <DSLinkButton href={href('/learn')} variant="ghost" size="lg" className={cx(!passed && 'sm:col-span-2')} leadingIcon={<ListIcon />}>
+        <DSLinkButton href={href('/learn', { track: track.id })} variant="ghost" size="lg" className={cx(!passed && 'sm:col-span-2')} leadingIcon={<ListIcon />}>
           All lessons
         </DSLinkButton>
       </div>

@@ -6,7 +6,7 @@ import { getLesson } from '../../learn/lessons';
 import { MIN_ANSWERS, analyzePostflopLeaks, summarizePostflop } from '../../postflop/leaks';
 import type { PostflopDirection, PostflopLeak, PostflopRecord } from '../../postflop/types';
 import { href } from '../../router';
-import { postflopHref } from '../postflop/drills';
+import { hubHref, postflopHref } from '../../train/train';
 import { plural } from './format';
 
 const DIRECTIONS: Record<PostflopDirection, string> = {
@@ -80,7 +80,7 @@ export function PostflopLeaks({ records }: { records: readonly PostflopRecord[] 
             title={summary.total >= MIN_ANSWERS * 3 ? 'No postflop leak stands out' : 'Not enough postflop hands yet'}
             text={`A leak needs at least ${MIN_ANSWERS} answers in the same kind of spot from the last 30 days.`}
             action={
-              <LinkButton href={href('/postflop')} variant="secondary">
+              <LinkButton href={hubHref('postflop')} variant="secondary">
                 Postflop drills
               </LinkButton>
             }

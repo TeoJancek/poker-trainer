@@ -1,68 +1,58 @@
-import { useMemo } from 'react';
-import { CheckupEntry } from '../components/checkup/CheckupEntry';
-import { ClipboardIcon, PlayTriangleIcon } from '../components/icons';
-import { StreetSwitch } from '../components/postflop/StreetSwitch';
+import { useMemo, useState } from 'react';
+import { SessionBar } from '../components/train/sections';
+import { TrainHub } from '../components/train/TrainHub';
 import { TrainerSession } from '../components/TrainerSession';
 import { getLesson, lessonDrill } from '../learn/lessons';
-import { drillFromParams } from '../poker/drill';
-import { dealingForMode, drillForMode } from '../poker/modes';
-import { href, useRoute } from '../router';
-import { useAppData, useSettings } from '../state/store';
+import { drillFromParams, type DrillConfig } from '../poker/drill';
+import { drillForMode, isTrainingMode } from '../poker/modes';
+import { useRoute } from '../router';
+import { getAppData, useSettings } from '../state/store';
+import type { Settings } from '../state/types';
+import { TRAIN_SECTIONS, dealingForDrill, trainerKey } from '../train/train';
+
+/** The preflop drill a link names, if any. */
+function drillFor(params: URLSearchParams, settings: Settings): DrillConfig | undefined {
+  const lesson = getLesson(params.get('lesson') ?? '');
+  if (lesson) return lessonDrill(lesson);
+  const mode = params.get('mode');
+  if (isTrainingMode(mode)) return drillForMode(mode, settings);
+  return drillFromParams(params);
+}
 
 /**
- * #/train                 → the current training mode (Beginner / Standard / Advanced / Custom)
- * #/train?type=squeeze    → one spot type   ·   #/train?spot=vsOpen:BTN:CO → one exact spot
+ * #/train                 → the picker, in the section you used last · ?section=postflop&pick=turn → that one
+ * A link that names a preflop drill opens it:
+ * #/train?resume=<key>    → a session in progress
+ * #/train?mode=standard   → a training mode   ·   ?type=squeeze → spot types   ·   ?spot=vsOpen:BTN:CO → one spot
  * #/train?lesson=rfi      → endless practice of a lesson's spots
- * Above the trainer: the Preflop | Postflop switch and, on the plain #/train route, a slim Checkup entry.
  */
 export function TrainerScreen() {
   const { params } = useRoute();
   const settings = useSettings();
   const { mode, spotTypes, positions } = settings;
+  const named = useMemo(() => drillFor(params, settings), [params, mode, spotTypes, positions]);
 
-  const drill = useMemo(() => {
-    const lesson = getLesson(params.get('lesson') ?? '');
-    if (lesson) return lessonDrill(lesson);
-    return drillFromParams(params) ?? drillForMode(mode, { spotTypes, positions });
-  }, [params, mode, spotTypes, positions]);
-
-  // URL drills use the dealing preference; modes may override it (Advanced = close decisions).
-  const fromUrl = params.has('lesson') || params.has('type') || params.has('spot') || params.has('spots');
-  const plain = [...params.keys()].length === 0;
-  const dealing = fromUrl ? settings.dealing : dealingForMode(mode, settings.dealing);
-
-  return (
-    <>
-      {/* One row, so the action buttons stay on screen. Hidden on phone landscape for the same reason. */}
-      <div className="flex items-center gap-2 pt-3 topnav:pt-5 short:hidden">
-        <StreetSwitch value="preflop" className="flex-1 sm:max-w-64" />
-        {plain && (
-          <>
-            <CheckupPill />
-            <div className="hidden sm:block">
-              <CheckupEntry />
-            </div>
-          </>
-        )}
-      </div>
-      {/* Remount the session whenever the drill changes. */}
-      <TrainerSession key={JSON.stringify(drill)} drill={drill} dealing={dealing} fourColor={settings.fourColorDeck} />
-    </>
-  );
+  if (named) return <Session key={trainerKey(named)} drill={named} />;
+  const resume = params.get('resume');
+  if (resume) return <Resumed key={resume} sessionKey={resume} />;
+  return <TrainHub section={TRAIN_SECTIONS.find((s) => s === params.get('section'))} pick={params.get('pick')} />;
 }
 
-/** Phones: the Checkup entry, short enough to share a row with the switch. */
-function CheckupPill() {
-  const { checkup } = useAppData();
-  const at = checkup && `${Math.min(checkup.answers.length + 1, checkup.items.length)}/${checkup.items.length}`;
+function Resumed({ sessionKey }: { sessionKey: string }) {
+  // Looked up once, so the drill stays open when another tab ends its session.
+  const [drill] = useState(() => {
+    const saved = Object.values(getAppData().trainer).find((s) => s.key === sessionKey);
+    return saved && (JSON.parse(saved.key) as DrillConfig);
+  });
+  return drill ? <Session drill={drill} /> : <TrainHub section="preflop" pick={null} />;
+}
+
+function Session({ drill }: { drill: DrillConfig }) {
+  const settings = useSettings();
   return (
-    <a
-      href={href('/checkup')}
-      aria-label={at ? `Resume checkup, hand ${at}` : 'Checkup: find your leaks'}
-      className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full border border-mint/30 bg-mint-soft px-3.5 text-caption font-semibold text-ink transition-[scale] duration-150 ease-snappy active:scale-[0.98] sm:hidden"
-    >
-      {at ? <PlayTriangleIcon width={14} height={14} className="text-mint" /> : <ClipboardIcon width={16} height={16} className="text-mint" />}
-      {at ? <span className="num">{at}</span> : 'Checkup'}
-    </a>
+    <>
+      <SessionBar section="preflop" />
+      <TrainerSession drill={drill} dealing={dealingForDrill(drill, settings)} fourColor={settings.fourColorDeck} />
+    </>
   );
 }

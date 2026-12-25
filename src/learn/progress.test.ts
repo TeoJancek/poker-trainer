@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { completionPercent, continueIndex, isCompleted, isUnlocked, quizScore, recordQuiz } from './progress';
+import { completionPercent, isCompleted, quizScore, recordQuiz } from './progress';
 import { LESSONS } from './lessons';
 import { GLOSSARY, SPOT_TYPE_TERMS, getTerm } from './glossary';
 import { SPOT_TYPES, getSpot } from '../poker/spots';
@@ -22,27 +22,16 @@ describe('lesson quiz scoring', () => {
     expect(isCompleted(recordQuiz({}, 'b', 2.5).b)).toBe(false);
   });
 
-  it('unlocks lessons in order unless "unlock all" is on', () => {
-    const map = recordQuiz({}, 'a', 3);
-    expect(isUnlocked(ids, 0, {}, false)).toBe(true);
-    expect(isUnlocked(ids, 1, {}, false)).toBe(false);
-    expect(isUnlocked(ids, 1, map, false)).toBe(true);
-    expect(isUnlocked(ids, 2, map, false)).toBe(false);
-    expect(isUnlocked(ids, 2, {}, true)).toBe(true);
-  });
-
-  it('computes completion and the lesson to continue with', () => {
+  it('computes completion', () => {
     const map = recordQuiz(recordQuiz({}, 'a', 5), 'b', 1);
     expect(completionPercent(ids, map)).toBe(33);
-    expect(continueIndex(ids, map)).toBe(1);
-    expect(continueIndex(ids, recordQuiz(recordQuiz(map, 'b', 3), 'c', 4))).toBe(2);
   });
 });
 
 describe('lesson and glossary data', () => {
-  it('has 13 lessons with unique ids, short bodies and a quiz that deals spots', () => {
-    expect(LESSONS).toHaveLength(13);
-    expect(new Set(LESSONS.map((l) => l.id)).size).toBe(13);
+  it('has 14 lessons with unique ids, short bodies and a quiz that deals spots', () => {
+    expect(LESSONS).toHaveLength(14);
+    expect(new Set(LESSONS.map((l) => l.id)).size).toBe(14);
     for (const lesson of LESSONS) {
       const words = lesson.body.split(/\s+/).filter(Boolean).length;
       expect(words, lesson.id).toBeLessThanOrEqual(260);

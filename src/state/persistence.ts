@@ -17,6 +17,8 @@
  *       may hold postflop scenario ids, quiz items may be postflop questions. Everything else is
  *       unchanged from 4. Stored in IndexedDB (see database.ts); the version 4 text stays under its
  *       old key as a backup.
+ *   6 — lesson tracks and the Train hub: openLessons (from older versions: every lesson that was open
+ *       then), settings.train (what's picked on the Train screen).
  */
 import { addDays, isLocalDate, toLocalDate } from '../coach/dates';
 import { reviewCardId } from '../coach/review';
@@ -46,6 +48,7 @@ import {
 } from '../coach/types';
 import { isHandGroup } from '../coach/handGroups';
 import { getLesson } from '../learn/lessons';
+import { isLessonId, lessonsOpenBeforeTracks } from '../learn/tracks';
 import type { LessonProgress, LessonProgressMap } from '../learn/progress';
 import type { QuizAnswer, QuizItem, QuizRun } from '../learn/quiz';
 import { ALL_HANDS, RANKS, SUITS, type Card } from '../poker/cards';
@@ -59,6 +62,7 @@ import { ACTION_KINDS, CORE_SPOT_TYPES, SPOT_TYPES, getSpot, type SpotType } fro
 import { isScenarioId } from '../postflop/scenario';
 import { POSTFLOP_CHOICES } from '../postflop/types';
 import { DEFAULT_SOUND_SETTINGS } from '../sound/types';
+import { DEFAULT_TRAIN_CHOICES, parseTrainChoices } from '../train/train';
 import { parsePostflop, parseSound } from './postflopData';
 import { DATA_VERSION, type AppData, type Settings, type TrainerSnapshot } from './types';
 
@@ -85,6 +89,7 @@ export const DEFAULT_SETTINGS: Settings = {
   fourColorDeck: false,
   unlockAllLessons: false,
   sound: DEFAULT_SOUND_SETTINGS,
+  train: DEFAULT_TRAIN_CHOICES,
 };
 
 export function defaultData(): AppData {
@@ -102,6 +107,7 @@ export function defaultData(): AppData {
     daily: { days: {} },
     badges: {},
     postflop: { records: [], sessions: {} },
+    openLessons: [],
   };
 }
 
@@ -136,6 +142,7 @@ function parseSettings(raw: unknown, version: number): Settings {
     fourColorDeck: typeof raw.fourColorDeck === 'boolean' ? raw.fourColorDeck : DEFAULT_SETTINGS.fourColorDeck,
     unlockAllLessons: typeof raw.unlockAllLessons === 'boolean' ? raw.unlockAllLessons : DEFAULT_SETTINGS.unlockAllLessons,
     sound: parseSound(raw.sound),
+    train: parseTrainChoices(raw.train),
   };
 }
 
@@ -567,16 +574,17 @@ export function parseAppData(raw: unknown, now: number = Date.now()): AppData {
   if (!isObject(raw)) throw new Error('Not a progress file.');
   const data = isObject(raw.data) && raw.app === EXPORT_APP_ID ? raw.data : raw;
   const version = data.version;
-  if (version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5) throw new Error(`Unsupported progress version: ${String(version)}`);
+  if (version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5 && version !== 6) throw new Error(`Unsupported progress version: ${String(version)}`);
   if (!Array.isArray(data.history)) throw new Error('Progress file has no history.');
   const history = data.history.map(parseRecord).filter((r): r is HistoryRecord => r !== null).slice(-MAX_HISTORY);
+  const lessons = version >= 2 ? parseLessons(data.lessons) : {};
   const result: AppData = {
     version: DATA_VERSION,
     settings: parseSettings(data.settings, version),
     history,
     rating: typeof data.rating === 'number' && Number.isFinite(data.rating) ? data.rating : START_RATING,
     bestStreak: typeof data.bestStreak === 'number' ? data.bestStreak : 0,
-    lessons: version >= 2 ? parseLessons(data.lessons) : {},
+    lessons,
     quizzes: version >= 3 ? parseQuizzes(data.quizzes) : {},
     trainer: version >= 3 ? parseTrainer(data.trainer) : {},
     reports: version >= 4 ? parseReports(data.reports) : [],
@@ -584,6 +592,7 @@ export function parseAppData(raw: unknown, now: number = Date.now()): AppData {
     daily: version >= 4 ? parseDaily(data.daily) : { days: {} },
     badges: version >= 4 ? parseBadges(data.badges) : {},
     postflop: parsePostflop(data.postflop),
+    openLessons: version >= 6 ? (Array.isArray(data.openLessons) ? data.openLessons.filter(isLessonId) : []) : lessonsOpenBeforeTracks(lessons),
   };
   if (version >= 4) {
     const checkup = parseCheckupRun(data.checkup);

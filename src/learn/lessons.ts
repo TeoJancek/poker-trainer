@@ -1,8 +1,8 @@
 /**
  * ┌──────────────────────────────────────────────────────────────────────────┐
  * │  ALL LESSON CONTENT LIVES IN THIS FILE — one object per lesson.          │
- * │  Reorder, edit or add lessons freely; ids must stay unique (progress is  │
- * │  saved per id).                                                          │
+ * │  Edit or add lessons freely; ids must stay unique (progress is saved     │
+ * │  per id). tracks.ts says which track a lesson is in, and the order.      │
  * └──────────────────────────────────────────────────────────────────────────┘
  *
  * body: plain text. Blank line = new paragraph, "- " = bullet, **bold** = key term. Max ~250 words.
@@ -176,7 +176,7 @@ Compare the UTG and BTN grids — same cards, very different ranges.`,
 
 Why does size matter? Bigger bets give opponents a worse price to call, but risk more when you’re wrong. Use the same size with strong hands and bluffs, so opponents can’t read your hand from your bet.
 
-The **big blind** has already put 1bb in. When it calls an open of 2.5bb it only pays 1.5bb more, which is why it can defend so many hands (lesson 5).`,
+The **big blind** has already put 1bb in. When it calls an open of 2.5bb it only pays 1.5bb more, which is why it can defend so many hands (more in “Pot odds and equity basics”).`,
     visuals: [{ kind: 'sizes', caption: 'The sizes used throughout the trainer, as “raise to” totals.' }],
     intro: {
       title: 'Quiz: Bet sizing',
@@ -216,6 +216,67 @@ The **big blind** has already put 1bb in. When it calls an open of 2.5bb it only
       { kind: 'hand', spotId: 'vsOpen:BTN:CO', hand: 'KK', answer: 'raise', point: 1, remember: 'In position you 3-bet about 3x the open: 7.5bb here.' },
     ],
     practice: { spotTypes: ['RFI', 'vsOpen'], positions: [], pureOnly: true },
+  },
+  {
+    id: 'pot-odds',
+    title: 'Pot odds and equity basics',
+    summary: 'What a call costs, and how often you need to win.',
+    body: `Every call has a price. Two numbers tell you if it’s worth paying.
+
+**Equity** is how often your hand wins if all the cards are dealt. A few before the flop:
+- A **pair against two higher cards** (QQ vs AK) is close to a coin flip: a bit over **50%** for the pair.
+- A **higher pair against a lower pair** (KK vs 88) wins about **80%**.
+- **AK against AQ** wins about **75%**. AQ is **dominated**: it shares the ace and has the worse second card.
+
+**Pot odds** are the price: what you pay, divided by the pot after you call. If you call 1bb and the final pot is 4bb, you need 1 ÷ 4 = **25%** equity. The cheaper the call, the less often you need to win.
+
+The rule: call when your equity is higher than the price, fold when it’s lower.
+
+This is why the **big blind** defends so many hands. You already have 1bb in the pot. When the button raises to 2.5bb and the small blind folds, you pay 1.5bb to play for a pot of 5.5bb, so you need about **27%**. Many weak-looking hands have that.
+
+But price isn’t everything. You act first after the flop, so you won’t always reach the end of the hand. That’s why the worst hands are still folds, even at a good price.`,
+    visuals: [
+      { kind: 'potOdds', caption: 'The bigger the bet, the more equity you need to call.' },
+      { kind: 'grid', spotIds: ['bbDefense:BB:BTN'], caption: 'A good price lets the big blind defend a wide range against the button.' },
+    ],
+    intro: {
+      title: 'Quiz: Pot odds and equity',
+      covers: '5 questions: three about prices and equity, then two hands in the big blind.',
+      focus: [
+        'Pot odds = what you pay, divided by the pot after you call',
+        'Equity is how often you win; a dominated hand has little of it',
+        'A good price lets you play more hands, but not every hand',
+      ],
+    },
+    questions: [
+      {
+        kind: 'choice',
+        prompt: 'You pay 2bb to call and the pot will then be 10bb. How much equity do you need?',
+        options: ['10%', '20%', '25%', '50%'],
+        answer: 1,
+        explanation: 'What you pay divided by the pot after you call: 2 ÷ 10 = 20%.',
+        point: 0,
+      },
+      {
+        kind: 'choice',
+        prompt: 'You’re all-in before the flop with QQ against AK. Roughly how often do you win?',
+        options: ['About 30%', 'A bit over 50%', 'About 80%', 'About 95%'],
+        answer: 1,
+        explanation: 'A pair against two higher cards is close to a coin flip, with the pair slightly ahead.',
+        point: 1,
+      },
+      {
+        kind: 'choice',
+        prompt: 'Which hand is in the worst shape against AK?',
+        options: ['77', 'AQ', 'T9 suited', 'QQ'],
+        answer: 1,
+        explanation: 'AQ is dominated: when an ace comes, AK still has the better second card. It wins only about 25%, while T9 suited wins about 40% and the pairs a bit over half.',
+        point: 1,
+      },
+      { kind: 'hand', spotId: 'bbDefense:BB:BTN', hand: '98s', answer: 'call', point: 2, remember: 'You need about 27% and a hand like 98s has more than that, even against a good range.' },
+      { kind: 'hand', spotId: 'bbDefense:BB:BTN', hand: '72o', answer: 'fold', point: 2, remember: 'A good price doesn’t save the worst hands: 72o rarely makes anything you can take to the end.' },
+    ],
+    practice: { spotTypes: ['bbDefense'], positions: [], pureOnly: true, simple: true },
   },
   {
     id: 'vs-open',
@@ -512,8 +573,6 @@ These spots are rare but expensive: one mistake costs a whole stack, so they’r
 export function getLesson(id: string): Lesson | undefined {
   return LESSONS.find((l) => l.id === id);
 }
-
-export const LESSON_IDS = LESSONS.map((l) => l.id);
 
 /** The drill used for "Practice this spot". */
 export function lessonDrill(lesson: Lesson): DrillConfig {
