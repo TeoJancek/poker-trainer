@@ -12,16 +12,26 @@ export interface SavedText {
 export interface Database {
   read(): Promise<SavedText | null>;
   /**
-   * Replace the saved text. If it was changed by someone else since `lastRev` and is from a newer save
-   * version than `version`, nothing is written and the newer text comes back as `newer`.
+   * Replace the saved text. If someone else saved since `lastRev`, nothing is written and their save
+   * comes back as `conflict`. With `replace` that only happens when theirs has a newer save version.
    */
-  write(text: string, version: number, lastRev: number | null): Promise<{ rev: number; newer?: undefined } | { newer: SavedText }>;
+  write(text: string, version: number, lastRev: number | null, replace?: boolean): Promise<{ rev: number; conflict?: undefined } | { conflict: SavedText }>;
 }
 
 const DB_NAME = 'streetwise';
 const STORE = 'progress';
-/** Safari sometimes never answers an open request. */
+/** Safari sometimes never answers. */
 const OPEN_TIMEOUT_MS = 4000;
+const REQUEST_TIMEOUT_MS = 8000;
+
+class TimeoutError extends Error {}
+
+function inTime<T>(work: Promise<T>, ms: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new TimeoutError('IndexedDB did not answer')), ms);
+    work.then(resolve, reject).finally(() => clearTimeout(timer));
+  });
+}
 
 interface Meta {
   rev: number;
@@ -29,71 +39,74 @@ interface Meta {
 }
 
 function open(factory: IDBFactory): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('IndexedDB did not open')), OPEN_TIMEOUT_MS);
+  const opening = new Promise<IDBDatabase>((resolve, reject) => {
     const request = factory.open(DB_NAME, 1);
     request.onupgradeneeded = () => request.result.createObjectStore(STORE);
-    request.onerror = () => {
-      clearTimeout(timer);
-      reject(request.error);
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => resolve(request.result);
+  });
+  return inTime(opening, OPEN_TIMEOUT_MS).catch((error: unknown) => {
+    void opening.then((db) => db.close(), () => {}); // it may still open later
+    throw error;
+  });
+}
+
+function read(db: IDBDatabase): Promise<SavedText | null> {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, 'readonly');
+    const text = tx.objectStore(STORE).get('text');
+    const meta = tx.objectStore(STORE).get('meta');
+    tx.oncomplete = () => resolve(typeof text.result === 'string' ? { text: text.result, rev: (meta.result as Meta | undefined)?.rev ?? 0 } : null);
+    tx.onabort = tx.onerror = () => reject(tx.error);
+  });
+}
+
+function write(db: IDBDatabase, text: string, version: number, lastRev: number | null, replace: boolean): ReturnType<Database['write']> {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, 'readwrite');
+    const store = tx.objectStore(STORE);
+    let result: Awaited<ReturnType<Database['write']>> | undefined;
+    const metaRequest = store.get('meta');
+    metaRequest.onsuccess = () => {
+      const meta = metaRequest.result as Meta | undefined;
+      if (meta && meta.rev !== lastRev && (!replace || meta.version > version)) {
+        const current = store.get('text');
+        current.onsuccess = () => (result = { conflict: { text: current.result as string, rev: meta.rev } });
+        return;
+      }
+      const rev = (meta?.rev ?? 0) + 1;
+      store.put(text, 'text');
+      store.put({ rev, version } satisfies Meta, 'meta');
+      result = { rev };
     };
-    request.onsuccess = () => {
-      clearTimeout(timer);
-      resolve(request.result);
-    };
+    tx.oncomplete = () => resolve(result!);
+    tx.onabort = tx.onerror = () => reject(tx.error);
   });
 }
 
 /** Rejects when the browser has no usable IndexedDB. */
 export async function openDatabase(factory: IDBFactory = indexedDB): Promise<Database> {
-  let db = await open(factory);
-
-  function read(): Promise<SavedText | null> {
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE, 'readonly');
-      const text = tx.objectStore(STORE).get('text');
-      const meta = tx.objectStore(STORE).get('meta');
-      tx.oncomplete = () => resolve(typeof text.result === 'string' ? { text: text.result, rev: (meta.result as Meta | undefined)?.rev ?? 0 } : null);
-      tx.onabort = tx.onerror = () => reject(tx.error);
-    });
-  }
-
-  function write(text: string, version: number, lastRev: number | null): ReturnType<Database['write']> {
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE, 'readwrite');
-      const store = tx.objectStore(STORE);
-      let result: Awaited<ReturnType<Database['write']>> | undefined;
-      const metaRequest = store.get('meta');
-      metaRequest.onsuccess = () => {
-        const meta = metaRequest.result as Meta | undefined;
-        if (meta && meta.rev !== lastRev && meta.version > version) {
-          const current = store.get('text');
-          current.onsuccess = () => (result = { newer: { text: current.result as string, rev: meta.rev } });
-          return;
-        }
-        const rev = (meta?.rev ?? 0) + 1;
-        store.put(text, 'text');
-        store.put({ rev, version } satisfies Meta, 'meta');
-        result = { rev };
-      };
-      tx.oncomplete = () => resolve(result!);
-      tx.onabort = tx.onerror = () => reject(tx.error);
-    });
-  }
+  let connection: IDBDatabase | null = await open(factory);
 
   /** iOS drops the connection when the app was in the background: reopen once and try again. */
-  async function withReconnect<T>(run: () => Promise<T>): Promise<T> {
+  async function run<T>(work: (db: IDBDatabase) => Promise<T>): Promise<T> {
+    const attempt = async () => {
+      connection ??= await open(factory);
+      return inTime(work(connection), REQUEST_TIMEOUT_MS);
+    };
     try {
-      return await run();
+      return await attempt();
     } catch (error) {
       if (error instanceof DOMException && error.name === 'QuotaExceededError') throw error;
-      db = await open(factory);
-      return run();
+      connection?.close();
+      connection = null; // the next call opens a new one
+      if (error instanceof TimeoutError) throw error; // waiting twice helps nobody
+      return attempt();
     }
   }
 
   return {
-    read: () => withReconnect(read),
-    write: (text, version, lastRev) => withReconnect(() => write(text, version, lastRev)),
+    read: () => run(read),
+    write: (text, version, lastRev, replace = false) => run((db) => write(db, text, version, lastRev, replace)),
   };
 }

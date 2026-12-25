@@ -21,6 +21,8 @@ import { difficultyFor, ratingDelta } from '../poker/rating';
 import { getSpot, type ActionKind } from '../poker/spots';
 import { bestStreak as computeBestStreak, currentStreak } from '../poker/stats';
 import { openDatabase, type Database } from './database';
+import { applyChanges, changesBetween } from './changes';
+import { clearJournal, replayJournal, writeJournal } from './journal';
 import {
   DATABASE_MARKER,
   LEGACY_STORAGE_KEYS,
@@ -57,8 +59,16 @@ let backend: { kind: 'none' } | { kind: 'local' } | { kind: 'database'; db: Data
 /** The saved text and revision as this tab last read or wrote them. */
 let lastRaw: string | null = null;
 let lastRev: number | null = null;
+/** The progress in the last save, to tell what changed since. null: the save is about to be replaced (import, reset). */
+let saved: AppData | null = null;
+/** There are changes that aren't in the save yet. */
 let unsaved = false;
 let saving: Promise<void> | null = null;
+/** After a failed save: try again after this long, a bit later every time. */
+const RETRY_MS = { first: 2000, max: 60_000 };
+let retryDelay = RETRY_MS.first;
+let retryTimer: ReturnType<typeof setTimeout> | undefined;
+const tabId = newId();
 const channel = typeof BroadcastChannel !== 'undefined' && typeof window !== 'undefined' ? new BroadcastChannel('streetwise') : undefined;
 const listeners = new Set<() => void>();
 
@@ -85,34 +95,79 @@ function setState(next: AppData) {
 
 function save() {
   if (isSavingPaused()) return;
-  if (backend.kind === 'local') ({ problem, raw: lastRaw } = saveToStorage(storage, state, lastRaw));
-  else if (backend.kind === 'database') {
+  clearTimeout(retryTimer);
+  if (backend.kind === 'local') {
+    ({ problem, raw: lastRaw } = saveToStorage(storage, state, lastRaw));
+    unsaved = problem === 'save-failed';
+    if (unsaved) retryLater();
+  } else if (backend.kind === 'database') {
     unsaved = true;
+    if (saved) writeJournal(storage, tabId, lastRev, saved, state);
     saving ??= writeToDatabase(backend.db).finally(() => (saving = null));
   }
+}
+
+function retrySave() {
+  if (!unsaved || saving) return;
+  const before = problem;
+  save();
+  if (problem !== before) notify();
+}
+
+function retryLater() {
+  retryTimer = setTimeout(retrySave, retryDelay);
+  retryDelay = Math.min(retryDelay * 2, RETRY_MS.max);
 }
 
 /** Writes the latest state; changes made while a write is running are written together afterwards. */
 async function writeToDatabase(db: Database): Promise<void> {
   while (unsaved && !isSavingPaused()) {
-    unsaved = false;
     const before = problem;
+    const writing = state;
+    const replacing = saved === null;
     try {
-      const written = await db.write(JSON.stringify(state), DATA_VERSION, lastRev);
-      if (written.newer) {
-        problem = 'newer';
-        lastRaw = written.newer.text;
+      const written = await db.write(JSON.stringify(writing), DATA_VERSION, lastRev, replacing);
+      if (written.conflict) {
+        mergeWithOtherTab(written.conflict);
       } else {
         problem = null;
+        retryDelay = RETRY_MS.first;
         lastRev = written.rev;
+        // An import or reset during this write still has to replace it.
+        if (saved || replacing) saved = writing;
+        if (state === writing) {
+          unsaved = false;
+          clearJournal(storage, tabId);
+        } else if (saved) {
+          writeJournal(storage, tabId, lastRev, saved, state);
+        }
         markDatabaseUsed();
         channel?.postMessage('saved');
       }
     } catch {
       problem = 'save-failed'; // what was saved before is still there
+      retryLater();
+      if (problem !== before) notify();
+      return;
     }
     if (problem !== before) notify();
   }
+}
+
+/** Another tab saved first: put our changes on top of its progress instead of overwriting it. */
+function mergeWithOtherTab(theirs: { text: string; rev: number }) {
+  const read = readSavedText(theirs.text);
+  if (read.problem) {
+    problem = read.problem;
+    lastRaw = theirs.text;
+    return;
+  }
+  lastRev = theirs.rev;
+  if (!saved) return; // replaced meanwhile (import, reset): nothing to keep
+  state = withBadges(applyChanges(read.data, changesBetween(saved, state)));
+  saved = read.data;
+  writeJournal(storage, tabId, lastRev, saved, state);
+  notify();
 }
 
 function markDatabaseUsed() {
@@ -134,25 +189,24 @@ function databaseWasUsed(): boolean {
 function applyRead(read: StorageRead) {
   problem = read.problem;
   lastRaw = read.raw;
+  if (problem) return;
+  saved = read.data;
   // Badges you already qualify for (e.g. after migrating older data) are awarded on load.
-  if (!problem) state = withBadges(read.data);
+  state = withBadges(read.data);
 }
 
 /** Load the saved progress, moving it from localStorage (version 4 and older) the first time. */
 export async function initStore(): Promise<void> {
   try {
     const db = await openDatabase();
-    const saved = await db.read();
+    const found = await db.read();
     backend = { kind: 'database', db };
-    if (saved) {
-      lastRev = saved.rev;
-      applyRead(readSavedText(saved.text));
-    } else {
-      applyRead(loadFromStorage(storage)); // the old copy stays where it is, as a backup
-      if (lastRaw !== null) save();
-    }
+    lastRev = found?.rev ?? null;
+    applyRead(found ? readSavedText(found.text) : loadFromStorage(storage)); // an old copy stays where it is, as a backup
+    const restored = !problem && saved ? replayJournal(storage, saved, lastRev) : null;
+    if (restored) state = withBadges(restored);
+    if (restored || (!found && lastRaw !== null)) save();
     lastRaw = problem ? lastRaw : null;
-    await saving;
   } catch {
     if (databaseWasUsed()) {
       problem = 'unavailable';
@@ -176,6 +230,8 @@ export const canReplaceProgress = () => problem !== 'newer' && problem !== 'unav
 function replaceState(next: AppData) {
   if (!canReplaceProgress()) return;
   problem = null;
+  saved = null;
+  clearJournal(storage);
   setState(next);
 }
 
@@ -512,12 +568,15 @@ if (typeof window !== 'undefined') {
   });
 }
 channel?.addEventListener('message', () => {
-  if (backend.kind !== 'database' || unsaved || saving) return;
-  void backend.db.read().then((saved) => {
-    if (!saved || unsaved || saving || saved.rev === lastRev) return;
-    lastRev = saved.rev;
-    applyRead(readSavedText(saved.text));
+  // With changes of our own, saving them picks up the other tab's.
+  if (backend.kind !== 'database' || unsaved) return;
+  void backend.db.read().then((found) => {
+    if (!found || unsaved || found.rev <= (lastRev ?? 0)) return;
+    lastRev = found.rev;
+    applyRead(readSavedText(found.text));
     lastRaw = problem ? lastRaw : null;
     notify();
   }, () => {});
 });
+// Coming back to the app is a good moment to try a failed save again.
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', retrySave);
