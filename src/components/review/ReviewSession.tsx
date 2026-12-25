@@ -1,5 +1,5 @@
 /** A review session (hand + feedback, like a lesson quiz) and its completion screen. */
-import { useCallback, useMemo } from 'react';
+import { useCallback } from 'react';
 import { isDeckAnswered, isLastDeckItem } from '../../coach/deckRun';
 import { deckStats, passesReview } from '../../coach/review';
 import { addDays } from '../../coach/dates';
@@ -22,11 +22,12 @@ import {
   type Tone,
 } from '../../design';
 import type { Result } from '../../poker/grading';
-import { getFrequencies } from '../../poker/ranges';
-import { getSpot, type ActionKind } from '../../poker/spots';
-import { advanceDeck, answerDeck, clearReviewRun, finishDeck } from '../../state/store';
-import type { AnswerInfo } from '../FeedbackPanel';
-import { HandQuestion, isWide } from '../HandQuestion';
+import { spotTitle } from '../../coach/postflopDeck';
+import { getSpot } from '../../poker/spots';
+import { parseScenario, situationOf } from '../../postflop/scenario';
+import { advanceDeck, clearReviewRun, finishDeck } from '../../state/store';
+import { DeckQuestion, canShowItem } from '../DeckQuestion';
+import { isWide } from '../HandQuestion';
 import { formatDay, plural, untilText } from '../report/format';
 
 type Outcome = { kind: 'up'; days: number } | { kind: 'back' } | { kind: 'retired' };
@@ -58,17 +59,10 @@ function cardLabel(item: DeckItem, deck: ReviewDeck): string {
 
 export function ReviewSession({ run, deck, fourColor }: { run: DeckRun; deck: ReviewDeck; fourColor: boolean }) {
   const item = run.items[run.position];
-  const spot = item ? getSpot(item.spotId) : undefined;
   const current = run.answers[run.position];
   const answered = isDeckAnswered(run);
   const last = isLastDeckItem(run);
 
-  const answer = useMemo<AnswerInfo | null>(
-    () => (item && current ? { action: current.action, result: current.result, ratingDelta: current.ratingDelta, freqs: getFrequencies(item.spotId, item.hand) } : null),
-    [item, current],
-  );
-
-  const onAnswer = useCallback((action: ActionKind) => answerDeck('review', action), []);
   const onNext = useCallback(() => {
     if (!answered) return;
     if (last) finishDeck('review');
@@ -77,18 +71,14 @@ export function ReviewSession({ run, deck, fourColor }: { run: DeckRun; deck: Re
     else window.scrollTo(0, 0);
   }, [answered, last]);
 
-  if (!item || !spot) return null;
-  const outcome = answer ? outcomeOf(item, answer.result, deck) : undefined;
+  if (!canShowItem(item)) return null;
+  const outcome = current ? outcomeOf(item, current.result, deck) : undefined;
   const label = outcome ? outcomeText(outcome) : cardLabel(item, deck);
 
   return (
-    <HandQuestion
-      spot={spot}
-      hand={item.hand}
-      cards={item.cards}
-      dealKey={`${run.id}-${run.position}`}
-      answer={answer}
-      onAnswer={onAnswer}
+    <DeckQuestion
+      run={run}
+      item={item}
       onNext={onNext}
       nextLabel={last ? 'See results' : 'Next card'}
       label={label}
@@ -175,17 +165,19 @@ export function ReviewComplete({ run, deck, today }: { run: DeckRun; deck: Revie
         </h2>
         <ul className="divide-y divide-line/70">
           {rows.map(({ item, answer, outcome }, i) => {
-            const spot = getSpot(item.spotId);
-            const did = spot?.actions.find((x) => x.kind === answer?.action)?.label;
+            const scenario = parseScenario(item.spotId);
+            const did = scenario
+              ? situationOf(scenario).options.find((o) => o.choice === answer?.choice)?.label
+              : getSpot(item.spotId)?.actions.find((x) => x.kind === answer?.action)?.label;
             return (
               <li key={i} className="flex animate-slide-up items-center gap-3 px-1.5 py-2.5" style={stagger(i, 30)}>
                 <HandChip hand={item.hand} size="sm" />
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-[0.9375rem] font-semibold text-ink">{spot?.title ?? item.spotId}</div>
+                  <div className="truncate text-[0.9375rem] font-semibold text-ink">{spotTitle(item.spotId)}</div>
                   <div className="truncate text-caption text-muted">
                     {item.hand}
                     {did ? ` · you chose ${did}` : ''}
-                    {answer && answer.result !== 'correct' ? ` (${answer.result})` : ''}
+                    {answer && answer.result !== 'correct' ? ` (${scenario && answer.result === 'mixed' ? 'OK' : answer.result})` : ''}
                   </div>
                 </div>
                 {outcome && (

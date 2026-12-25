@@ -5,12 +5,14 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActionButtons, ACTION_KEYS } from './ActionBar';
 import { FeedbackPanel, ResultBadge, type AnswerInfo } from './FeedbackPanel';
+import { actionSound, useQuestionSounds } from '../sound/useSounds';
 import { useIsFocusMode } from './focus';
 import { SpotInfoSheet } from './Glossary';
 import { ArrowRightIcon, CheckIcon, EyeOffIcon, InfoIcon, TargetIcon } from './icons';
 import { PlayingCard } from './PlayingCard';
 import { PokerTable } from './PokerTable';
 import { isModalOpen } from './Sheet';
+import { KeepWords } from './table/KeepWords';
 import { cx } from './theme';
 import { Kbd } from './ui';
 import { RESULT_META, IconBadge } from '../design/Badge';
@@ -70,6 +72,7 @@ export function HandQuestion({
   const feedbackRef = useRef<HTMLDivElement>(null);
   const nextRef = useRef<HTMLButtonElement>(null);
   const answered = answer !== null;
+  useQuestionSounds({ dealKey, action: answer && actionSound(answer.action), result: blind ? undefined : answer?.result });
   const focus = useIsFocusMode();
 
   // Focus "Next" once answered — without letting the browser scroll it into view (autoFocus did,
@@ -117,14 +120,15 @@ export function HandQuestion({
   }, [answered, onAnswer, onNext, spot]);
 
   const showResult = answer !== null && !blind;
-  const isOwnLabel = label !== SPOT_TYPE_LABELS[spot.type];
+  // (a drill named after its only spot would just repeat the title)
+  const isOwnLabel = label !== SPOT_TYPE_LABELS[spot.type] && label !== spot.title;
   // Sticky decision bar: sits on the phone tab bar, or on the screen edge when navigation is hidden (checkup).
   const stickyBottom = focus
     ? 'bottom-0 pb-[max(12px,env(safe-area-inset-bottom))]'
     : 'bottom-[calc(63px+env(safe-area-inset-bottom))] pb-3';
 
   return (
-    <div className="trainer-grid pt-4 topnav:pt-6 short:pt-3">
+    <div className="trainer-grid pt-4 compact:pt-3 topnav:pt-6 short:pt-3">
       <div key={`head-${dealKey}`} className="[grid-area:head] flex animate-fade-in items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2 text-caption font-semibold">
@@ -144,28 +148,28 @@ export function HandQuestion({
               <InfoIcon width={14} height={14} strokeWidth={2.2} />
             </button>
           </div>
-          <h1 className="mt-2 line-clamp-2 text-[1.375rem] leading-tight font-bold tracking-[-0.02em] sm:text-2xl short:mt-1 short:text-lg">
-            {spot.title}
+          <h1 className="mt-2 line-clamp-2 text-[1.375rem] leading-tight font-bold tracking-[-0.02em] sm:text-2xl compact:mt-1.5 compact:text-[1.1875rem] short:mt-1 short:text-lg">
+            <KeepWords text={spot.title} />
           </h1>
-          <p className="mt-0.5 text-caption text-muted">{describeAction(spot)}</p>
+          <p className="mt-0.5 text-caption text-muted"><KeepWords text={describeAction(spot)} /></p>
         </div>
         <div className="shrink-0 text-right">{headerRight}</div>
       </div>
 
       <div
         key={`table-${dealKey}`}
-        className="[grid-area:table] -mx-2 mt-1 animate-fade-in [--table-max-h:38vh] sm:mx-0 wide:[--table-max-h:46vh] short:sticky short:top-14 short:mx-0 short:mt-0 short:[--table-max-h:calc(100dvh-72px)]"
+        className="[grid-area:table] -mx-2 mt-1 animate-fade-in [--table-max-h:38vh] compact:[--table-max-h:29vh] sm:mx-0 wide:[--table-max-h:max(210px,min(46vh,calc(100dvh-550px)))] short:sticky short:top-14 short:mx-0 short:mt-0 short:[--table-max-h:calc(100dvh-72px)]"
       >
         <PokerTable spot={spot} />
       </div>
 
-      <div className="[grid-area:cards] mt-2 short:mt-3">
+      <div className="[grid-area:cards] mt-3 sm:mt-4 compact:mt-2.5 short:mt-3">
         <div className="flex items-center justify-center gap-3 sm:gap-4" key={dealKey}>
           {cards.map((card, i) => (
             <PlayingCard key={`${dealKey}-${i}`} card={card} index={i} fourColor={fourColor} />
           ))}
         </div>
-        <div className="mt-3 text-center text-caption font-semibold text-muted short:mt-2">
+        <div className="mt-3 text-center text-caption font-semibold text-muted compact:mt-1.5 short:mt-2">
           You are <span className="text-mint">{spot.hero}</span> with <span className="text-ink tabular">{hand}</span>
         </div>
       </div>
@@ -173,7 +177,7 @@ export function HandQuestion({
       {/* Decision bar — sticky above the tab bar on phones (portrait) */}
       <div
         className={cx(
-          '[grid-area:decide] sticky z-30 -mx-4 mt-4 border-t border-line/60 bg-bg/90 px-4 pt-3 backdrop-blur-xl backdrop-saturate-150',
+          '[grid-area:decide] sticky z-30 -mx-4 mt-4 border-t border-line/60 bg-bg/90 px-4 pt-3 compact:mt-2 compact:pt-2 backdrop-blur-xl backdrop-saturate-150',
           stickyBottom,
           'topnav:bottom-0 topnav:pb-[max(12px,env(safe-area-inset-bottom))] wide:static wide:mx-0 wide:border-0 wide:bg-transparent wide:px-0 wide:pt-1 wide:pb-0 wide:backdrop-blur-none short:static short:mx-0 short:mt-3 short:border-0 short:bg-transparent short:px-0 short:pt-0 short:pb-0 short:backdrop-blur-none',
         )}
@@ -206,7 +210,9 @@ export function HandQuestion({
             </div>
           </ResultFeedback>
         ) : (
-          <ActionButtons spot={spot} onAction={onAnswer} />
+          <div data-sound="own">
+            <ActionButtons spot={spot} onAction={onAnswer} />
+          </div>
         )}
       </div>
 

@@ -1,6 +1,8 @@
 import { Logo } from '../components/AppShell';
 import { TodayStatus } from '../components/home/StatusCards';
 import { ModePicker } from '../components/ModePicker';
+import { POSTFLOP_DRILL_INFO, postflopHref } from '../components/postflop/drills';
+import { cx } from '../components/theme';
 import { useToday } from '../coach/useToday';
 import {
   ArrowRightIcon,
@@ -25,22 +27,46 @@ import { latestUnfinished, questionNumber } from '../learn/quiz';
 import { MODE_INFO } from '../poker/modes';
 import { ADVANCED_SPOT_TYPES, CORE_SPOT_TYPES, SPOT_TYPE_DESCRIPTIONS, SPOT_TYPE_LABELS, getSpot, type SpotType } from '../poker/spots';
 import { currentStreak, summarize, weakestSpots } from '../poker/stats';
+import { POSTFLOP_DRILLS } from '../postflop/types';
 import { href } from '../router';
 import { useAppData } from '../state/store';
 
-const drillsFor = (types: SpotType[]) => types.map((t) => ({ type: t as string, label: SPOT_TYPE_LABELS[t], desc: SPOT_TYPE_DESCRIPTIONS[t] }));
+interface QuickDrill {
+  link: string;
+  label: string;
+  desc: string;
+}
 
-const DRILL_GROUPS = [
-  { title: 'Core spots', drills: drillsFor(CORE_SPOT_TYPES) },
-  { title: 'Advanced spots', drills: [...drillsFor(ADVANCED_SPOT_TYPES), { type: 'mixed', label: 'Mixed', desc: 'Every spot, shuffled' }] },
+const drillsFor = (types: SpotType[]): QuickDrill[] =>
+  types.map((t) => ({ link: href('/train', { type: t }), label: SPOT_TYPE_LABELS[t], desc: SPOT_TYPE_DESCRIPTIONS[t] }));
+
+const DRILL_GROUPS: { title: string; columns: string; drills: QuickDrill[] }[] = [
+  { title: 'Core spots', columns: 'lg:grid-cols-6', drills: drillsFor(CORE_SPOT_TYPES) },
+  {
+    title: 'Advanced spots',
+    columns: 'lg:grid-cols-6',
+    drills: [...drillsFor(ADVANCED_SPOT_TYPES), { link: href('/train', { type: 'mixed' }), label: 'Mixed', desc: 'Every spot, shuffled' }],
+  },
+  {
+    title: 'Postflop',
+    columns: 'lg:grid-cols-5',
+    drills: [
+      ...POSTFLOP_DRILLS.map((d) => ({
+        link: postflopHref({ drills: [d], matchups: [] }),
+        label: POSTFLOP_DRILL_INFO[d].label,
+        desc: POSTFLOP_DRILL_INFO[d].description,
+      })),
+      { link: postflopHref({ drills: [], matchups: [] }), label: 'Mixed postflop', desc: 'Flop, turn and river, shuffled' },
+    ],
+  },
 ];
 
-function DrillCard({ type, label, desc, index }: { type: string; label: string; desc: string; index: number }) {
+function DrillCard({ link, label, desc, index }: QuickDrill & { index: number }) {
   return (
     <a
-      href={href('/train', { type })}
+      href={link}
       style={stagger(index, 25)}
-      className="group flex min-h-[88px] animate-fade-in flex-col justify-between rounded-tile border border-line bg-surface-2 p-3.5 transition-[background-color,border-color,scale] duration-150 ease-snappy can-hover:hover:border-mint/40 can-hover:hover:bg-surface-3 active:scale-[0.98]"
+      className="group flex min-h-[88px] max-sm:last:odd:col-span-2 animate-fade-in flex-col justify-between rounded-tile border border-line bg-surface-2 p-3.5 transition-[background-color,border-color,scale] duration-150 ease-snappy can-hover:hover:border-mint/40 can-hover:hover:bg-surface-3 active:scale-[0.98]"
     >
       <span className="flex items-center justify-between gap-2 text-[15px] font-bold text-ink">
         {label}
@@ -89,7 +115,7 @@ export function HomeScreen() {
         <Card padding="lg" className="relative overflow-hidden animate-slide-up" style={stagger(3, 60)}>
           <div aria-hidden="true" className="pointer-events-none absolute -top-24 -right-20 size-72 rounded-full bg-[radial-gradient(circle,rgb(62_230_168/0.14),transparent_65%)]" />
           <div className="relative">
-            <SectionHeader id="home-training" title="Training" variant="heading" subtitle="Endless hands with instant feedback." />
+            <SectionHeader id="home-training" title="Training" variant="heading" subtitle="Endless preflop hands with instant feedback, or postflop drills with a coach." />
             {/* Three in a row; at large text sizes they wrap (2 + 1 full width) instead of truncating. */}
             <div className="flex flex-wrap gap-2.5 [&>*]:min-w-0 [&>*]:flex-[1_1_6rem]">
               <StatTile label="Rating" value={Math.round(data.rating)} icon={TrophyIcon} tone="mint" />
@@ -106,9 +132,14 @@ export function HomeScreen() {
               <div className="eyebrow mb-2 text-muted">Training mode</div>
               <ModePicker value={mode} />
             </div>
-            <LinkButton href={href('/train')} variant="primary" size="lg" className="mt-4 w-full sm:w-auto sm:px-10" trailingIcon={<ArrowRightIcon />}>
-              Start training · {MODE_INFO[mode].label}
-            </LinkButton>
+            <div className="mt-4 flex flex-col gap-2.5 sm:flex-row">
+              <LinkButton href={href('/train')} variant="primary" size="lg" className="sm:px-10" trailingIcon={<ArrowRightIcon />}>
+                Start training · {MODE_INFO[mode].label}
+              </LinkButton>
+              <LinkButton href={href('/postflop')} size="lg">
+                Postflop drills
+              </LinkButton>
+            </div>
           </div>
         </Card>
 
@@ -157,9 +188,9 @@ export function HomeScreen() {
         {DRILL_GROUPS.map((group, g) => (
           <div key={group.title}>
             <SectionHeader title={`Quick drills · ${group.title}`} />
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+            <div className={cx('grid grid-cols-2 gap-2.5 sm:grid-cols-3', group.columns)}>
               {group.drills.map((d, i) => (
-                <DrillCard key={d.type} {...d} index={g * 6 + i} />
+                <DrillCard key={d.link} {...d} index={g * 6 + i} />
               ))}
             </div>
           </div>

@@ -1,17 +1,19 @@
 import { useMemo } from 'react';
 import { CheckupEntry } from '../components/checkup/CheckupEntry';
+import { ClipboardIcon, PlayTriangleIcon } from '../components/icons';
+import { StreetSwitch } from '../components/postflop/StreetSwitch';
 import { TrainerSession } from '../components/TrainerSession';
 import { getLesson, lessonDrill } from '../learn/lessons';
 import { drillFromParams } from '../poker/drill';
 import { dealingForMode, drillForMode } from '../poker/modes';
-import { useRoute } from '../router';
-import { useSettings } from '../state/store';
+import { href, useRoute } from '../router';
+import { useAppData, useSettings } from '../state/store';
 
 /**
  * #/train                 → the current training mode (Beginner / Standard / Advanced / Custom)
  * #/train?type=squeeze    → one spot type   ·   #/train?spot=vsOpen:BTN:CO → one exact spot
  * #/train?lesson=rfi      → endless practice of a lesson's spots
- * The plain #/train route also shows a slim Checkup entry ("Resume checkup 23/60") above the trainer.
+ * Above the trainer: the Preflop | Postflop switch and, on the plain #/train route, a slim Checkup entry.
  */
 export function TrainerScreen() {
   const { params } = useRoute();
@@ -29,16 +31,38 @@ export function TrainerScreen() {
   const plain = [...params.keys()].length === 0;
   const dealing = fromUrl ? settings.dealing : dealingForMode(mode, settings.dealing);
 
-  // Remount the session whenever the drill changes.
-  const session = <TrainerSession key={JSON.stringify(drill)} drill={drill} dealing={dealing} fourColor={settings.fourColorDeck} />;
-  if (!plain) return session;
   return (
     <>
-      {/* Hidden on phone landscape: it would push the action buttons below the fold. */}
-      <div className="flex pt-3 topnav:pt-5 short:hidden">
-        <CheckupEntry className="w-full sm:w-auto" />
+      {/* One row, so the action buttons stay on screen. Hidden on phone landscape for the same reason. */}
+      <div className="flex items-center gap-2 pt-3 topnav:pt-5 short:hidden">
+        <StreetSwitch value="preflop" className="flex-1 sm:max-w-64" />
+        {plain && (
+          <>
+            <CheckupPill />
+            <div className="hidden sm:block">
+              <CheckupEntry />
+            </div>
+          </>
+        )}
       </div>
-      {session}
+      {/* Remount the session whenever the drill changes. */}
+      <TrainerSession key={JSON.stringify(drill)} drill={drill} dealing={dealing} fourColor={settings.fourColorDeck} />
     </>
+  );
+}
+
+/** Phones: the Checkup entry, short enough to share a row with the switch. */
+function CheckupPill() {
+  const { checkup } = useAppData();
+  const at = checkup && `${Math.min(checkup.answers.length + 1, checkup.items.length)}/${checkup.items.length}`;
+  return (
+    <a
+      href={href('/checkup')}
+      aria-label={at ? `Resume checkup, hand ${at}` : 'Checkup: find your leaks'}
+      className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full border border-mint/30 bg-mint-soft px-3.5 text-caption font-semibold text-ink transition-[scale] duration-150 ease-snappy active:scale-[0.98] sm:hidden"
+    >
+      {at ? <PlayTriangleIcon width={14} height={14} className="text-mint" /> : <ClipboardIcon width={16} height={16} className="text-mint" />}
+      {at ? <span className="num">{at}</span> : 'Checkup'}
+    </a>
   );
 }

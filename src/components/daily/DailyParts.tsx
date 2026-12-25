@@ -1,6 +1,6 @@
 /** Pieces of the Daily Drill screen: what a hand targets, the run's make-up, the hand-by-hand recap. */
 import type { DeckItem, DeckRun } from '../../coach/types';
-import { getSpot } from '../../poker/spots';
+import { spotTitle } from '../../coach/postflopDeck';
 import { Badge, HandChip, ResultPill, ReviewIcon, TargetIcon, BoltIcon, type IconComponent, type Tone } from '../../design';
 
 /** Chip text for the hand on screen: "Review card", "Leak: Suited kings · BB defense", "Weak spot: BTN vs CO". */
@@ -77,13 +77,12 @@ export function RunRecap({ run, fourColor }: { run: DeckRun; fourColor?: boolean
     <ol className="divide-y divide-line">
       {run.items.map((item, i) => {
         const answer = run.answers[i];
-        const spot = getSpot(item.spotId);
         return (
           <li key={`${item.spotId}-${item.hand}-${i}`} className="flex min-h-14 items-center gap-3 py-2">
             <span className="num w-5 shrink-0 text-right text-caption text-faint">{i + 1}</span>
             <HandChip hand={item.hand} size="sm" fourColor={fourColor} />
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-[14px] font-semibold text-ink">{spot?.title ?? item.spotId}</span>
+              <span className="block truncate text-[14px] font-semibold text-ink">{spotTitle(item.spotId)}</span>
               <span className="block truncate text-caption text-faint">
                 {item.origin === 'weak' ? (item.target && item.target !== 'Warm-up' ? 'Weak spot' : 'Warm-up') : originLabel(item)}
               </span>

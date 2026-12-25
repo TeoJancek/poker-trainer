@@ -12,6 +12,7 @@ import type { DrillConfig } from '../poker/drill';
 import type { Result } from '../poker/grading';
 import type { Position } from '../poker/positions';
 import type { ActionKind, SpotType } from '../poker/spots';
+import type { PostflopChoice } from '../postflop/types';
 
 /** A calendar day in the device's local time zone, "YYYY-MM-DD" (e.g. Europe/Bratislava). */
 export type LocalDate = string;
@@ -219,6 +220,7 @@ export interface CheckupRun {
 export interface ReviewCard {
   /** reviewCardId(spotId, hand) = "spotId|hand". */
   id: string;
+  /** A preflop spot id, or a postflop scenario id. */
   spotId: string;
   hand: HandClass;
   /** Index into REVIEW_INTERVALS of the interval the card is currently waiting out. */
@@ -242,6 +244,7 @@ export interface ReviewDeck {
 export type DeckItemOrigin = 'review' | 'leak' | 'weak';
 
 export interface DeckItem {
+  /** A preflop spot id, or a postflop scenario id (see isScenarioId). */
   spotId: string;
   hand: HandClass;
   cards: [Card, Card];
@@ -256,6 +259,8 @@ export interface DeckItem {
 
 export interface DeckAnswer {
   action: ActionKind;
+  /** Postflop items: the exact choice (`action` is then its nearest preflop kind). */
+  choice?: PostflopChoice;
   result: Result;
   ratingDelta: number;
   ts: number;

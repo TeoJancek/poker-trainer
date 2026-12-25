@@ -1,5 +1,5 @@
 /**
- * Preflop design system — import everything from here:
+ * Streetwise design system — import everything from here:
  *   import { Button, Card, StatTile, ProgressRing, LineChart } from '../design';
  * Docs: src/design/README.md
  */

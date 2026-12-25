@@ -18,12 +18,18 @@
 import type { HandClass } from '../poker/cards';
 import type { DrillConfig } from '../poker/drill';
 import type { ActionKind } from '../poker/spots';
+import type { PostflopChoice, PostflopDrillConfig } from '../postflop/types';
+import { POSTFLOP_LESSONS } from './postflopLessons';
 
 export type LessonVisual =
   | { kind: 'table'; spotId: string; caption?: string }
   | { kind: 'grid'; spotIds: string[]; caption?: string }
   | { kind: 'anatomy'; caption?: string }
-  | { kind: 'sizes'; caption?: string };
+  | { kind: 'sizes'; caption?: string }
+  /** Example flops (card codes such as "Ah7c2d") with their texture. */
+  | { kind: 'boards'; boards: string[]; caption?: string }
+  /** Pot odds per bet size. */
+  | { kind: 'potOdds'; caption?: string };
 
 export interface QuizIntro {
   title: string;
@@ -43,6 +49,8 @@ interface QuestionBase {
 export type QuizQuestion =
   | (QuestionBase & { kind: 'hand'; spotId: string; hand: HandClass; answer: ActionKind })
   | (QuestionBase & { kind: 'random'; drill: DrillConfig })
+  /** A fixed postflop scenario; the coach must grade every listed answer Good. */
+  | (QuestionBase & { kind: 'postflop'; scenarioId: string; answers: PostflopChoice[] })
   | (QuestionBase & { kind: 'choice'; prompt: string; options: string[]; answer: number; explanation: string });
 
 export interface Lesson {
@@ -55,6 +63,8 @@ export interface Lesson {
   intro: QuizIntro;
   questions: QuizQuestion[];
   practice: DrillConfig;
+  /** Set on postflop lessons: "Practice this spot" opens this postflop drill instead of `practice`. */
+  postflopPractice?: PostflopDrillConfig;
 }
 
 export const LESSONS: Lesson[] = [
@@ -155,19 +165,19 @@ Compare the UTG and BTN grids — same cards, very different ranges.`,
     id: 'sizing',
     title: 'Bet sizing basics',
     summary: 'Opens, 3-bets, 4-bets and the big blind.',
-    body: `Everything is measured in **big blinds (bb)**, and stacks are 100bb deep.
+    body: `Everything is measured in **big blinds (bb)**, and stacks are 100bb deep. Raise sizes are **“raise to” totals**: they include chips you already have in front of you. In the big blind, “Raise to 4bb” **adds 3bb**, because your 1bb blind counts. Each button shows both numbers.
 
 - **Open**: 2.5bb (3bb from the SB, because you’ll be out of position and the pot is smaller relative to your raise).
-- **3-bet** (a re-raise of the open): about **3x the open in position** (7.5bb) and bigger **out of position** — 10bb from the blinds. Out of position you want to end the hand preflop more often and make calling less attractive.
+- **3-bet** (a re-raise of the open): about **3x the open in position** (7.5bb) and bigger **out of position**: 10bb from the blinds, to make calling less attractive.
 - **4-bet**: about **2.2x the 3-bet in position**, 2.5x out of position (roughly 19–25bb).
 - A **5-bet** at 100bb is simply **all-in**.
 - **Iso-raise** vs limpers: 3.5bb + 1bb per extra limper (+1bb from the SB).
 - **Squeeze**: your normal 3-bet + one extra open size per caller.
 
-Why does size matter? Bigger bets give opponents a worse price to call, but risk more when you’re wrong. Standard sizes keep your ranges balanced, so the same size is used with strong hands and bluffs — opponents can’t read your hand from your bet.
+Why does size matter? Bigger bets give opponents a worse price to call, but risk more when you’re wrong. Use the same size with strong hands and bluffs, so opponents can’t read your hand from your bet.
 
-The **big blind** has already put 1bb in. When it calls an open of 2.5bb it only pays 1.5bb more, which is why the BB can defend so many hands (lesson 5).`,
-    visuals: [{ kind: 'sizes', caption: 'The sizes used throughout the trainer.' }],
+The **big blind** has already put 1bb in. When it calls an open of 2.5bb it only pays 1.5bb more, which is why it can defend so many hands (lesson 5).`,
+    visuals: [{ kind: 'sizes', caption: 'The sizes used throughout the trainer, as “raise to” totals.' }],
     intro: {
       title: 'Quiz: Bet sizing',
       covers: '5 questions: three about standard sizes and two 3-bet decisions — watch the size on each button.',
@@ -496,6 +506,7 @@ These spots are rare but expensive: one mistake costs a whole stack, so they’r
     ],
     practice: { spotTypes: ['RFI', 'vsOpen', 'bbDefense', 'vs3bet', 'vsLimp', 'bbVsLimp', 'squeeze', 'vs4bet', 'cold4bet'], positions: [], pureOnly: true },
   },
+  ...POSTFLOP_LESSONS,
 ];
 
 export function getLesson(id: string): Lesson | undefined {

@@ -10,6 +10,7 @@ import { dealCardsForHand, type HandClass, type RandomFn } from '../poker/cards'
 import type { Result } from '../poker/grading';
 import { getSpot } from '../poker/spots';
 import { addDays } from './dates';
+import { postflopHand } from './postflopDeck';
 import { REVIEW_INTERVALS, type DeckItem, type DeckRun, type LocalDate, type ReviewCard, type ReviewDeck } from './types';
 
 export const reviewCardId = (spotId: string, hand: HandClass): string => `${spotId}|${hand}`;
@@ -66,9 +67,12 @@ export function dueCards(deck: ReviewDeck, today: LocalDate): ReviewCard[] {
     .sort((a, b) => a.due.localeCompare(b.due) || a.addedAt - b.addedAt);
 }
 
-/** A due card dealt as a hand (fresh random suits). Undefined if its spot no longer exists. */
+/** A due card dealt as a hand (preflop: fresh random suits; postflop: the same cards and board). Undefined if its spot no longer exists. */
 export function reviewItem(card: ReviewCard, random: RandomFn = Math.random): DeckItem | undefined {
-  if (!getSpot(card.spotId)) return undefined;
+  if (!getSpot(card.spotId)) {
+    const hand = postflopHand(card.spotId);
+    return hand && { ...hand, origin: 'review', reviewCardId: card.id };
+  }
   return { spotId: card.spotId, hand: card.hand, cards: dealCardsForHand(card.hand, random), origin: 'review', reviewCardId: card.id };
 }
 

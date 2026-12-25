@@ -1,15 +1,25 @@
-# Preflop Trainer — 6-max NLHE, 100bb
+# Streetwise: poker trainer for 6-max No-Limit Hold'em
 
-A mobile-first study app for **preflop decisions in 6-max No-Limit Hold'em cash games (100bb)**, with a step-by-step course.
-You get a random spot (your position, your two cards, the action before you), pick an action, and
-get instant feedback: Correct / Mixed / Mistake, the correct frequencies, a short explanation, and
-the full 13×13 range with your hand highlighted.
+A mobile-first study app for **6-max No-Limit Hold'em cash games at 100bb**, before and after the flop, with a step-by-step course.
+You get a spot, pick an action and get instant feedback. Play money only: there is no real money anywhere in the app.
 
 - **Stack:** Vite, React and TypeScript (strict), Tailwind CSS v4, Vitest. No backend.
 - **Works everywhere:** phone, tablet and desktop, in portrait and landscape. It installs as a PWA and works offline.
 - **Live site:** https://teojancek.github.io/poker-trainer/ (once deployed, see below)
 
 ## Features
+
+### v4: postflop, sound and a new table
+
+- **Postflop drills** (Train → Postflop): *C-bet the flop*, *Facing a c-bet*, *Turn play* and *River decisions*.
+  - Heads-up single-raised pots at 100bb: BTN vs BB, CO vs BB and CO vs BTN, dealt from the ranges in `rangeData.ts`.
+  - Bet 33%, 50%, 75%, pot or all-in; check, call, fold or raise.
+  - Every answer is graded **Good / OK / Mistake** with your equity, the pot odds, your hand, the board texture and a short reason. This is **coach advice, not solver output**: see [How postflop grading works](#how-postflop-grading-works).
+- **Postflop in the coach:** mistakes go into the review deck, postflop leaks ("You over-fold to river bets: 3 of 9 good") are in the Leak Report with a *Fix it* drill, and after 10 postflop answers the Daily Drill mixes some in. Postflop has its own scores: your preflop rating, streak and checkups don't change.
+- **Three new lessons:** equity and pot odds, c-betting and board texture, and when to keep betting on the turn and river.
+- **Sound:** short, soft sounds made with the Web Audio API (no audio files). Settings has on/off, volume, and separate toggles for UI and game sounds. Nothing plays before your first tap.
+- **New table, cards and action bar.** Sizes are always "raise to" totals, with what they add: *3-bet to 10bb, adds 9bb*.
+- **Safer saves:** progress now lives in IndexedDB, which has much more room than localStorage. The last answer is kept even if you close the app right after it, and two open tabs add to each other’s progress.
 
 ### v3: your personal coach
 
@@ -74,7 +84,7 @@ the full 13×13 range with your hand highlighted.
   - Squeezes are the normal 3-bet + one open size per caller.
   - Cold 4-bets are about 2.5× the 3-bet in position and 2.8× out of position.
   - A 5-bet is all-in (100bb).
-- **Learn:** a 10-lesson course:
+- **Learn:** a 13-lesson course:
   1. Positions & the grid
   2. RFI
   3. Bet sizing
@@ -85,6 +95,9 @@ the full 13×13 range with your hand highlighted.
   8. Squeezes
   9. 4-bets & 5-bet all-ins
   10. Common low-stakes mistakes
+  11. Postflop basics: equity and pot odds
+  12. C-betting and board texture
+  13. Turn and river: when to keep betting
 
   Each lesson has four steps:
   1. A short read with diagrams (range grids, a table, the grid anatomy, a sizing table).
@@ -97,7 +110,7 @@ the full 13×13 range with your hand highlighted.
   **Quizzes are saved as you go.** If you leave mid-quiz (another tab, a link, closing the app), the lesson and the Learn page show *Resume quiz (question 3/5)* with the same cards, or *Restart*.
 
   A **glossary** (RFI, limp, iso-raise, squeeze, cold 4-bet, pot odds, …) is linked from Learn. Inside a quiz or the trainer it opens as a sheet, so you never lose your hand.
-- **Keyboard shortcuts:** <kbd>F</kbd> fold, <kbd>C</kbd> call / check / overlimp, <kbd>R</kbd> raise / 3-bet / iso / squeeze / 4-bet, <kbd>A</kbd> all-in, <kbd>Space</kbd>/<kbd>Enter</kbd> next hand. Multiple-choice questions: <kbd>A</kbd>–<kbd>D</kbd> or <kbd>1</kbd>–<kbd>4</kbd>.
+- **Keyboard shortcuts:** <kbd>F</kbd> fold, <kbd>C</kbd> call / check / overlimp, <kbd>R</kbd> raise / 3-bet / iso / squeeze / 4-bet, <kbd>A</kbd> all-in, <kbd>Space</kbd>/<kbd>Enter</kbd> next hand. After the flop: <kbd>1</kbd>–<kbd>4</kbd> bet 33% / 50% / 75% / pot. Multiple-choice questions: <kbd>A</kbd>–<kbd>D</kbd> or <kbd>1</kbd>–<kbd>4</kbd>.
 - **Dealing modes** (Standard, Custom, quick drills and lessons):
   - *Close decisions* (the default): mixed hands and hands on the edge of a range come up far more often than obvious ones.
   - *Realistic random*: every hand comes up as often as it would in a real game.
@@ -116,6 +129,7 @@ the full 13×13 range with your hand highlighted.
 - **Settings:**
   - Training mode, and the Custom selection of spot types and positions
   - Dealing mode, 4-colour deck, unlock all lessons
+  - Sound on/off, volume, UI sounds, game sounds
   - Export / import progress as JSON
   - Reset progress
 
@@ -152,7 +166,28 @@ src/
     drill.ts              DrillConfig: which spots to deal (modes, quick drills, lessons, …)
     modes.ts              Beginner / Standard / Advanced / Custom → DrillConfig
     history.ts            the saved answer record
+  engine/                 No-Limit Hold'em engine: pure TypeScript, amounts in whole chips
+    types.ts              shared types: cards, game state, actions, events, hand history
+    evaluator.ts          best 5 of 7 cards
+    deck.ts               crypto shuffle
+    game.ts               blinds, betting rounds, min-raises, all-ins, side pots, split pots, showdown
+    replay.ts             rebuilds a hand from its events
+  postflop/               postflop drills and the coach: pure TypeScript
+    types.ts              shared types (scenarios, equity, analysis, answers, leaks)
+    scenario.ts           scenario ids and their chip maths (an id holds the whole question)
+    drill.ts              deals realistic questions, link parameters
+    equity.ts             Monte Carlo / exact equity against a range
+    reading.ts            hand groups, draws, board texture
+    villain.ts            how each action narrows a range
+    evaluateOptions.ts    ← rough EV and grades (the hand-set numbers live here and in villain.ts)
+    explain.ts            the feedback sentences
+    analyze.ts            all of the above for one scenario
+    worker.ts, client.ts  runs the analysis in a Web Worker, cached per scenario
+    leaks.ts              postflop leaks
+  sound/                  Web Audio sounds: recipes, engine, React hooks
+  bots/types.ts           bot interface (for play mode, not built yet)
   learn/
+    postflopLessons.ts    the three postflop lessons
     lessons.ts            ← ALL LESSON CONTENT (one object per lesson)
     glossary.ts           ← glossary terms + which terms each spot type shows
     progress.ts           quiz scoring, unlocking, completion
@@ -170,8 +205,8 @@ src/
     dates.ts              local-date helpers (midnight, DST-safe day arithmetic)
   design/                 design system: tokens doc, components, charts (see design/README.md)
   dev/seed.ts             dev only: `__seed()` in the console fills the app with a simulated player
-  state/                  localStorage store, versioned save format + migration, export/import
-  components/             UI building blocks (table, cards, range grid, TrainerSession, …)
+  state/                  store, IndexedDB, versioned save format + migration, export/import
+  components/             UI building blocks (table/ draws every table from one TableModel, cards, range grid, TrainerSession, …)
   screens/                Home, Trainer, Learn, Glossary, Ranges, Progress, Stats, Settings,
                           Checkup, Report, Review, Daily
   router.ts               tiny hash router (#/train?type=RFI), works on GitHub Pages
@@ -278,6 +313,25 @@ Other tunables:
 - `src/coach/types.ts`: checkup lengths (60 / 30), review intervals (1, 3, 7, 14, 30), daily drill size (10, up to 5 reviews), checkup nudge (21 days).
 - `src/coach/checkup.ts` + `config.ts`: what counts as a trivial hand (`CHECKUP_PURE_FREQ`, `CHECKUP_TRIVIAL_RADIUS`).
 
+## How postflop grading works
+
+The coach is a set of simple rules on top of real equity numbers. It is **not a solver**.
+
+1. **Ranges.** Both players start with their preflop range from `rangeData.ts`: the opener's raises, and the caller's calls.
+2. **Narrowing.** Every bet, call and check reweights the range on that board, by equity and draws. Bets keep strong hands and some bluffs, calls keep medium hands and draws, checks keep mostly medium and weak hands.
+3. **Your equity** against that range is counted exactly on the turn and river, and by Monte Carlo on the flop. It is seeded by the question, so the same hand always gets the same grade.
+4. **Facing a bet:** your equity (slightly reduced on earlier streets, more so out of position) against the pot odds.
+5. **Betting or checking:** how often the other player folds, your equity when called, and your share of the pot if you check. Dry boards prefer small bets; wet boards and very strong or weak hands prefer bigger ones.
+6. **Grade:** options close to the best one are *Good*, clearly worse ones are *Mistake*, and the rest are *OK*. Extra rules stop silly results, such as shoving many times the pot.
+
+What's approximate:
+- The estimated value looks one street ahead. Later streets are hand-set adjustments.
+- Opponents defend a little less than the theoretical minimum and bluff rivers a little less than balanced.
+- There is no idea of who holds more of the very best hands. Flop c-bets are graded leniently: a small or half-pot bet is rarely called a mistake.
+- River bluffs are often close to break-even, so several options can be *Good*.
+
+A postflop leak needs at least 8 answers in the same kind of spot (from your last 30 days and last 300 answers) and either under 60% accuracy or 15 points below your postflop average.
+
 ## Editing the lessons and glossary
 
 - **Lessons:** `src/learn/lessons.ts`, one object per lesson:
@@ -286,9 +340,10 @@ Other tunables:
   - `body`: blank line = paragraph, `- ` = bullet, `**bold**` = key term. Keep it to ~250 words; a test checks this.
   - `visuals`: `grid` (spot ids), `table` (a spot), `anatomy` or `sizes`.
   - `intro`: `title`, `covers` (one or two lines) and `focus` (2–3 key points).
-  - `questions`: exactly 5. Each has `point` (the index of the focus point it tests) and an optional `remember` line. Three kinds:
+  - `questions`: exactly 5. Each has `point` (the index of the focus point it tests) and an optional `remember` line. Four kinds:
     - `{ kind: 'hand', spotId, hand, answer }`: a hand-picked hand. The test suite checks that `answer` is the main action (≥ 60%) in `rangeData.ts`, and that the hand can reach the spot (e.g. vs a 4-bet, only hands you 3-bet).
     - `{ kind: 'random', drill }`: a random hand from a `DrillConfig`. At most 2 per quiz.
+    - `{ kind: 'postflop', scenarioId, answers }`: a fixed postflop question. The test suite checks that the coach grades every listed answer *Good*.
     - `{ kind: 'choice', prompt, options, answer, explanation }`: multiple choice; `answer` is the option index.
   - Tests also check that every focus point is tested.
   - `practice`: the `DrillConfig` behind *Practice this spot*.
@@ -297,15 +352,18 @@ Other tunables:
 
 ## Progress and devices
 
-Progress (every answer, rating, streaks, lesson scores, settings, checkups and leak reports, the review deck, daily drills, badges) is stored in your browser's
-`localStorage` on each device.
+Progress (every answer, rating, streaks, lesson scores, settings, checkups and leak reports, the review deck, daily drills, badges, postflop answers) is stored on each device, in your browser's IndexedDB
+(`localStorage` if the browser has no IndexedDB). The latest changes are also noted in `localStorage`
+(key `streetwise:unsaved`) until they're saved, so closing the app right after an answer doesn't lose it.
+A failed save is tried again by itself.
 
 Quizzes in progress and trainer sessions are saved too, so a reload or a visit to another tab picks up
 where you were: the same question or hand, and the same session score. The trainer keeps one session
 per drill, for the 6 most recent drills.
 
-The save format is versioned (`version: 4`, key `preflop-trainer:data`). Older data is migrated
-automatically on first load, and older export files (v1–v3) can still be imported:
+The save format is versioned (`version: 5`). Older data is migrated automatically on first load, and
+older export files (v1–v4) can still be imported. The app never overwrites progress it can't read:
+- **v4 → v5:** everything is kept. Postflop answers start empty and sounds are on at a low volume. The old save stays in `localStorage` (key `preflop-trainer:data`) as a backup and is no longer updated.
 - **v3 → v4:** everything is kept (history, rating, streaks, lesson scores, settings, quiz and trainer resume state). The review deck starts with your distinct mistakes from the last 14 days (at most 40), due today. There are no checkups, daily drills or badges yet; badges you already qualify for (e.g. 500 hands) are awarded on first load.
 - **v2 → v4:** everything is kept (history, rating, lesson scores, settings). It starts with no quiz or trainer session in progress.
 - **v1 → v4** (key `preflop-trainer:v1`):
@@ -354,6 +412,7 @@ needs Playwright with Chromium (`npm i -D playwright && npx playwright install c
 
 ## Ideas for what's next
 
+- **Play mode:** a cash game and a Sit & Go against bots, with a hand replayer. The engine and the shared types are ready for it.
 - **Leak trends:** a per-leak sparkline across checkups.
 - **Adaptive checkups:** spend more hands on the slices that were close to the leak threshold last time.
 - **Spaced repetition by concept:** review a whole hand group in a spot, not just the exact hand.

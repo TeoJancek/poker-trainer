@@ -40,9 +40,9 @@ describe('lesson quiz scoring', () => {
 });
 
 describe('lesson and glossary data', () => {
-  it('has 10 lessons with unique ids, short bodies and a quiz that deals spots', () => {
-    expect(LESSONS).toHaveLength(10);
-    expect(new Set(LESSONS.map((l) => l.id)).size).toBe(10);
+  it('has 13 lessons with unique ids, short bodies and a quiz that deals spots', () => {
+    expect(LESSONS).toHaveLength(13);
+    expect(new Set(LESSONS.map((l) => l.id)).size).toBe(13);
     for (const lesson of LESSONS) {
       const words = lesson.body.split(/\s+/).filter(Boolean).length;
       expect(words, lesson.id).toBeLessThanOrEqual(260);

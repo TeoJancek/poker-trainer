@@ -16,7 +16,7 @@ const hand = (i: number): HistoryRecord => ({
 const save = (version: number, hands: number) =>
   JSON.stringify({ ...defaultData(), version, history: Array.from({ length: hands }, (_, i) => hand(i)) });
 
-/** Start the app's store in a fake browser with `saved` in localStorage. */
+/** Start the app's store in a fake browser without IndexedDB, with `saved` in localStorage. */
 async function openApp(saved?: string) {
   const items = new Map<string, string>(saved === undefined ? [] : [[STORAGE_KEY, saved]]);
   let full = false;
@@ -33,6 +33,7 @@ async function openApp(saved?: string) {
   });
   vi.resetModules();
   const store = await import('./store');
+  await store.initStore();
   return {
     store,
     stored: () => items.get(STORAGE_KEY),
@@ -61,7 +62,7 @@ describe('normal saving', () => {
 });
 
 describe('progress from a newer version', () => {
-  const newer = save(5, 20_000);
+  const newer = save(6, 20_000);
 
   it('is never overwritten by playing, importing or resetting', async () => {
     const app = await openApp(newer);
@@ -129,6 +130,7 @@ describe('failed saves', () => {
     });
     vi.resetModules();
     const store = await import('./store');
+    await store.initStore();
     store.recordAnswer(hand(1));
     expect(store.getStorageProblem()).toBe('save-failed');
   });

@@ -1,5 +1,5 @@
 /**
- * Tiny global store backed by localStorage. React components subscribe via useAppData().
+ * Tiny global store backed by IndexedDB (see database.ts). React components subscribe via useAppData().
  */
 import { useSyncExternalStore } from 'react';
 import { evaluateBadges } from '../coach/badges';
@@ -20,17 +20,26 @@ import { getFrequencies } from '../poker/ranges';
 import { difficultyFor, ratingDelta } from '../poker/rating';
 import { getSpot, type ActionKind } from '../poker/spots';
 import { bestStreak as computeBestStreak, currentStreak } from '../poker/stats';
+import { openDatabase, type Database } from './database';
+import { applyChanges, changesBetween } from './changes';
+import { clearJournal, replayJournal, writeJournal } from './journal';
 import {
+  DATABASE_MARKER,
   LEGACY_STORAGE_KEYS,
   MAX_HISTORY,
   STORAGE_KEY,
   defaultData,
   loadFromStorage,
   pruneTrainerSessions,
+  readSavedText,
   saveToStorage,
   type StorageProblem,
+  type StorageRead,
 } from './persistence';
-import type { AppData, Settings, TrainerSnapshot } from './types';
+import { scenarioHand } from '../postflop/scenario';
+import type { PostflopChoice, PostflopRecord, PostflopSnapshot, ScenarioAnalysis } from '../postflop/types';
+import { MAX_POSTFLOP_RECORDS, prunePostflopSessions } from './postflopData';
+import { DATA_VERSION, type AppData, type Settings, type TrainerSnapshot } from './types';
 
 function openStorage(): Storage | undefined {
   try {
@@ -41,19 +50,32 @@ function openStorage(): Storage | undefined {
 }
 
 const storage = openStorage();
-const loaded = loadFromStorage(storage);
 
-// Badges you already qualify for (e.g. after migrating older data) are awarded on load.
-let state: AppData = withBadges(loaded.data);
-let problem: StorageProblem | null = loaded.problem;
-/** The stored text as this tab last read or wrote it (see saveToStorage). */
-let lastRaw: string | null = loaded.raw;
+/** Defaults until initStore() has read the saved progress (main.tsx waits for it before rendering). */
+let state: AppData = defaultData();
+let problem: StorageProblem | null = null;
+/** Where progress is saved. localStorage is only used when the browser has no IndexedDB. */
+let backend: { kind: 'none' } | { kind: 'local' } | { kind: 'database'; db: Database } = { kind: 'none' };
+/** The saved text and revision as this tab last read or wrote them. */
+let lastRaw: string | null = null;
+let lastRev: number | null = null;
+/** The progress in the last save, to tell what changed since. null: the save is about to be replaced (import, reset). */
+let saved: AppData | null = null;
+/** There are changes that aren't in the save yet. */
+let unsaved = false;
+let saving: Promise<void> | null = null;
+/** After a failed save: try again after this long, a bit later every time. */
+const RETRY_MS = { first: 2000, max: 60_000 };
+let retryDelay = RETRY_MS.first;
+let retryTimer: ReturnType<typeof setTimeout> | undefined;
+const tabId = newId();
+const channel = typeof BroadcastChannel !== 'undefined' && typeof window !== 'undefined' ? new BroadcastChannel('streetwise') : undefined;
 const listeners = new Set<() => void>();
 
 /** Badges are re-checked on every change (cheap) and never removed. */
 function withBadges(data: AppData, now = Date.now()): AppData {
   const badges = evaluateBadges(
-    { totalHands: data.history.length, reports: data.reports, lessons: data.lessons, dailyDays: data.daily.days, today: toLocalDate(now) },
+    { totalHands: data.history.length + data.postflop.records.length, reports: data.reports, lessons: data.lessons, dailyDays: data.daily.days, today: toLocalDate(now) },
     data.badges,
     now,
   );
@@ -61,18 +83,155 @@ function withBadges(data: AppData, now = Date.now()): AppData {
 }
 
 /** Saved progress this version can't read is never overwritten: changes then only last until the app is closed. */
-const isSavingPaused = () => problem === 'newer' || problem === 'unreadable';
+const isSavingPaused = () => problem === 'newer' || problem === 'unreadable' || problem === 'unavailable';
+
+const notify = () => listeners.forEach((l) => l());
 
 function setState(next: AppData) {
   state = withBadges(next);
-  if (!isSavingPaused()) ({ problem, raw: lastRaw } = saveToStorage(storage, state, lastRaw));
-  listeners.forEach((l) => l());
+  save();
+  notify();
 }
+
+function save() {
+  if (isSavingPaused()) return;
+  clearTimeout(retryTimer);
+  if (backend.kind === 'local') {
+    ({ problem, raw: lastRaw } = saveToStorage(storage, state, lastRaw));
+    unsaved = problem === 'save-failed';
+    if (unsaved) retryLater();
+  } else if (backend.kind === 'database') {
+    unsaved = true;
+    if (saved) writeJournal(storage, tabId, lastRev, saved, state);
+    saving ??= writeToDatabase(backend.db).finally(() => (saving = null));
+  }
+}
+
+function retrySave() {
+  if (!unsaved || saving) return;
+  const before = problem;
+  save();
+  if (problem !== before) notify();
+}
+
+function retryLater() {
+  retryTimer = setTimeout(retrySave, retryDelay);
+  retryDelay = Math.min(retryDelay * 2, RETRY_MS.max);
+}
+
+/** Writes the latest state; changes made while a write is running are written together afterwards. */
+async function writeToDatabase(db: Database): Promise<void> {
+  while (unsaved && !isSavingPaused()) {
+    const before = problem;
+    const writing = state;
+    const replacing = saved === null;
+    try {
+      const written = await db.write(JSON.stringify(writing), DATA_VERSION, lastRev, replacing);
+      if (written.conflict) {
+        mergeWithOtherTab(written.conflict);
+      } else {
+        problem = null;
+        retryDelay = RETRY_MS.first;
+        lastRev = written.rev;
+        // An import or reset during this write still has to replace it.
+        if (saved || replacing) saved = writing;
+        if (state === writing) {
+          unsaved = false;
+          clearJournal(storage, tabId);
+        } else if (saved) {
+          writeJournal(storage, tabId, lastRev, saved, state);
+        }
+        markDatabaseUsed();
+        channel?.postMessage('saved');
+      }
+    } catch {
+      problem = 'save-failed'; // what was saved before is still there
+      retryLater();
+      if (problem !== before) notify();
+      return;
+    }
+    if (problem !== before) notify();
+  }
+}
+
+/** Another tab saved first: put our changes on top of its progress instead of overwriting it. */
+function mergeWithOtherTab(theirs: { text: string; rev: number }) {
+  const read = readSavedText(theirs.text);
+  if (read.problem) {
+    problem = read.problem;
+    lastRaw = theirs.text;
+    return;
+  }
+  lastRev = theirs.rev;
+  if (!saved) return; // replaced meanwhile (import, reset): nothing to keep
+  state = withBadges(applyChanges(read.data, changesBetween(saved, state)));
+  saved = read.data;
+  writeJournal(storage, tabId, lastRev, saved, state);
+  notify();
+}
+
+function markDatabaseUsed() {
+  try {
+    if (storage?.getItem(DATABASE_MARKER) === null) storage.setItem(DATABASE_MARKER, '1');
+  } catch {
+    // Full or blocked: only the "IndexedDB failed" check gets weaker.
+  }
+}
+
+function databaseWasUsed(): boolean {
+  try {
+    return storage?.getItem(DATABASE_MARKER) != null;
+  } catch {
+    return false;
+  }
+}
+
+function applyRead(read: StorageRead) {
+  problem = read.problem;
+  lastRaw = read.raw;
+  if (problem) return;
+  saved = read.data;
+  // Badges you already qualify for (e.g. after migrating older data) are awarded on load.
+  state = withBadges(read.data);
+}
+
+/** Load the saved progress, moving it from localStorage (version 4 and older) the first time. */
+export async function initStore(): Promise<void> {
+  try {
+    const db = await openDatabase();
+    const found = await db.read();
+    backend = { kind: 'database', db };
+    lastRev = found?.rev ?? null;
+    applyRead(found ? readSavedText(found.text) : loadFromStorage(storage)); // an old copy stays where it is, as a backup
+    const restored = !problem && saved ? replayJournal(storage, saved, lastRev) : null;
+    if (restored) state = withBadges(restored);
+    if (restored || (!found && lastRaw !== null)) save();
+    lastRaw = problem ? lastRaw : null;
+  } catch {
+    if (databaseWasUsed()) {
+      problem = 'unavailable';
+    } else {
+      backend = { kind: 'local' };
+      applyRead(loadFromStorage(storage));
+    }
+  }
+  notify();
+}
+
+/** Resolves once every change so far is saved (or has failed: see getStorageProblem). */
+export async function savesSettled(): Promise<void> {
+  while (saving) await saving;
+}
+
+/** Import and reset are off while there is saved progress they would wipe without us having seen it. */
+export const canReplaceProgress = () => problem !== 'newer' && problem !== 'unavailable';
 
 /** Replace everything because the user asked to (import, reset). This may replace damaged progress, but never newer progress. */
 function replaceState(next: AppData) {
-  if (problem === 'newer') return;
+  if (!canReplaceProgress()) return;
   problem = null;
+  saved = null;
+  clearJournal(storage);
   setState(next);
 }
 
@@ -182,6 +341,64 @@ export function saveTrainerSession(snapshot: TrainerSnapshot, record?: HistoryRe
   setState({ ...base, trainer: pruneTrainerSessions({ ...base.trainer, [snapshot.key]: snapshot }) });
 }
 
+// ───────────── Postflop ─────────────
+
+/** Rough preflop equivalent of a postflop choice (deck answers need an ActionKind). */
+export const coarseAction = (choice: PostflopChoice): ActionKind =>
+  choice === 'fold' || choice === 'check' || choice === 'call' || choice === 'allin' ? choice : 'raise';
+
+/** Build the record of a postflop answer from the coach's analysis. */
+export function postflopRecord(
+  analysis: ScenarioAnalysis,
+  choice: PostflopChoice,
+  extra: { source?: PostflopRecord['source']; lessonId?: string } = {},
+  now = Date.now(),
+): PostflopRecord | null {
+  const option = analysis.options.find((o) => o.choice === choice);
+  if (!option) return null;
+  return {
+    id: newId(),
+    ts: now,
+    scenarioId: analysis.scenarioId,
+    group: analysis.hand.group,
+    choice,
+    best: analysis.best,
+    result: option.result,
+    equity: Math.round(analysis.equity * 100) / 100,
+    ...extra,
+  };
+}
+
+/** Postflop answers have their own history: preflop history, rating and streak don't change. */
+function withPostflopAnswer(data: AppData, record: PostflopRecord): AppData {
+  const hand = scenarioHand(record.scenarioId);
+  const today = toLocalDate(record.ts);
+  const review =
+    record.source === 'review'
+      ? applyReview(data.review, reviewCardId(record.scenarioId, hand), passesReview(record.result), today, record.ts)
+      : record.result === 'mistake'
+        ? addMistake(data.review, record.scenarioId, hand, today, record.ts)
+        : data.review;
+  return { ...data, review, postflop: { ...data.postflop, records: [...data.postflop.records, record].slice(-MAX_POSTFLOP_RECORDS) } };
+}
+
+/** Save the postflop session; pass `record` when this change is an answer (saved together). */
+export function savePostflopSession(snapshot: PostflopSnapshot, record?: PostflopRecord): void {
+  const base = record ? withPostflopAnswer(state, record) : state;
+  const sessions = prunePostflopSessions(Object.values({ ...base.postflop.sessions, [snapshot.key]: snapshot }));
+  setState({ ...base, postflop: { ...base.postflop, sessions } });
+}
+
+/** Answer a postflop question in a lesson quiz. */
+export function answerPostflopQuiz(lessonId: string, analysis: ScenarioAnalysis, choice: PostflopChoice): void {
+  const run = state.quizzes[lessonId];
+  const record = postflopRecord(analysis, choice, { source: 'lesson', lessonId });
+  if (!run || !record) return;
+  const next = answerRun(run, { result: record.result, postflopChoice: choice });
+  if (next === run) return; // already answered
+  setState({ ...withPostflopAnswer(state, record), quizzes: { ...state.quizzes, [lessonId]: next } });
+}
+
 // ───────────── Lesson quizzes ─────────────
 
 /** Start (or restart) a lesson's quiz from question 1. */
@@ -282,7 +499,7 @@ export function clearReviewRun(): void {
 export function ensureDailyRun(today: LocalDate = toLocalDate()): void {
   if (!isDailyStale(state.daily.run, today)) return;
   const latest = state.reports[state.reports.length - 1];
-  const run = buildDailyRun({ deck: state.review, report: latest, history: state.history, today, random: Math.random, now: Date.now() });
+  const run = buildDailyRun({ deck: state.review, report: latest, history: state.history, postflop: state.postflop.records, today, random: Math.random, now: Date.now() });
   setState({ ...state, daily: { ...state.daily, run } });
 }
 
@@ -297,6 +514,18 @@ export function answerDeck(kind: DeckRun['kind'], action: ActionKind): void {
   if (!graded) return;
   const next = answerDeckRun(run, { action, result: graded.result, ratingDelta: graded.ratingDelta, ts: now }, now);
   setState(withDeckRun(withAnswer(state, graded.record), next));
+}
+
+/** Answer a postflop item of a review session or the daily drill. Your rating doesn't change. */
+export function answerPostflopDeck(kind: DeckRun['kind'], analysis: ScenarioAnalysis, choice: PostflopChoice): void {
+  const run = deckRunOf(kind);
+  if (!run || run.finished || isDeckAnswered(run)) return;
+  const item = run.items[run.position];
+  const now = Date.now();
+  const record = item.spotId === analysis.scenarioId && postflopRecord(analysis, choice, { source: item.origin === 'review' ? 'review' : 'daily' }, now);
+  if (!record) return;
+  const next = answerDeckRun(run, { action: coarseAction(choice), choice, result: record.result, ratingDelta: 0, ts: now }, now);
+  setState(withDeckRun(withPostflopAnswer(state, record), next));
 }
 
 export function advanceDeck(kind: DeckRun['kind']): void {
@@ -331,12 +560,23 @@ export function replaceAll(data: AppData): void {
 // Keep tabs in sync if the app is open twice.
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (e) => {
+    if (backend.kind !== 'local') return;
     if (e.key !== null && ![STORAGE_KEY, ...LEGACY_STORAGE_KEYS].includes(e.key)) return;
-    const next = loadFromStorage(storage);
-    problem = next.problem;
-    lastRaw = next.raw;
     // If the other tab saved something we can't read, keep showing what we have.
-    if (!problem) state = withBadges(next.data);
-    listeners.forEach((l) => l());
+    applyRead(loadFromStorage(storage));
+    notify();
   });
 }
+channel?.addEventListener('message', () => {
+  // With changes of our own, saving them picks up the other tab's.
+  if (backend.kind !== 'database' || unsaved) return;
+  void backend.db.read().then((found) => {
+    if (!found || unsaved || found.rev <= (lastRev ?? 0)) return;
+    lastRev = found.rev;
+    applyRead(readSavedText(found.text));
+    lastRaw = problem ? lastRaw : null;
+    notify();
+  }, () => {});
+});
+// Coming back to the app is a good moment to try a failed save again.
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', retrySave);

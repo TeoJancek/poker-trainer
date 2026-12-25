@@ -4,6 +4,7 @@
  */
 import { useMemo } from 'react';
 import { ActivityCalendar } from '../components/daily/ActivityCalendar';
+import { postflopAccuracy } from '../components/postflop/drills';
 import { BadgeGrid } from '../components/progress/BadgeGrid';
 import { RatingCard, WeekSummary, WeeklyCard } from '../components/progress/Charts';
 import { CheckupHistory } from '../components/progress/CheckupHistory';
@@ -29,7 +30,7 @@ export function ProgressScreen() {
   }, [history, data.rating, today]);
   const ratingDelta = weekAgo !== undefined ? Math.round(data.rating - weekAgo) : null;
   const accDelta = week.thisWeek.total && week.lastWeek.total ? Math.round(week.thisWeek.accuracy) - Math.round(week.lastWeek.accuracy) : null;
-  const badgeInput = { totalHands: history.length, reports: data.reports, lessons: data.lessons, dailyDays: data.daily.days, today };
+  const badgeInput = { totalHands: history.length + data.postflop.records.length, reports: data.reports, lessons: data.lessons, dailyDays: data.daily.days, today };
 
   return (
     <div className="space-y-6 pb-4 topnav:space-y-8">
@@ -67,7 +68,7 @@ export function ProgressScreen() {
         <div className="grid grid-cols-1 content-start gap-4 md:grid-cols-2 lg:grid-cols-1 lg:gap-5">
           <WeekSummary history={history} today={today} className="animate-slide-up" />
           <Card className="animate-slide-up">
-            <ActivityCalendar history={history} days={data.daily.days} today={today} />
+            <ActivityCalendar history={[...history, ...data.postflop.records]} days={data.daily.days} today={today} />
           </Card>
         </div>
       </div>
@@ -77,6 +78,16 @@ export function ProgressScreen() {
       <BadgeGrid earned={data.badges} input={badgeInput} />
 
       <Card padding="sm">
+        <ListRow
+          icon={TargetIcon}
+          title="Postflop"
+          subtitle={
+            data.postflop.records.length
+              ? `${postflopAccuracy(data.postflop.records)}% over ${data.postflop.records.length.toLocaleString()} hands · see your leaks`
+              : 'Flop, turn and river drills, scored separately'
+          }
+          href={href(data.postflop.records.length ? '/report' : '/postflop')}
+        />
         <ListRow
           icon={ListIcon}
           iconTone="neutral"

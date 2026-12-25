@@ -13,7 +13,9 @@ import { summarize, weakestSpots } from '../poker/stats';
 import { formatScore } from '../learn/progress';
 import { addDays, daysBetween, isLocalDate } from './dates';
 import { deckScore } from './deckRun';
+import { dealPostflop, postflopFocus } from './postflopDeck';
 import { dueReviewItems, reviewCardId } from './review';
+import type { PostflopRecord } from '../postflop/types';
 import { DAILY_LENGTH, DAILY_MAX_REVIEW, type DailyDayResult, type DeckItem, type DeckItemOrigin, type DeckRun, type LeakReport, type LocalDate, type ReviewDeck } from './types';
 
 export interface DailyInput {
@@ -21,6 +23,8 @@ export interface DailyInput {
   /** The latest leak report, if any. */
   report?: LeakReport;
   history: readonly HistoryRecord[];
+  /** Postflop answers: with enough of them, postflop leaks join the drill. */
+  postflop?: readonly PostflopRecord[];
   today: LocalDate;
   random?: RandomFn;
   now?: number;
@@ -36,49 +40,50 @@ const MAX_DEAL_TRIES = 25;
 
 /** Where the non-review hands come from. */
 interface Source {
-  spots: readonly Spot[];
-  options: DealOptions;
+  deal: (random: RandomFn) => Pick<DeckItem, 'spotId' | 'hand' | 'cards'>;
   origin: DeckItemOrigin;
   target: string;
   leakId?: string;
 }
 
+/** Deals close decisions from some preflop spots. No spots = no source. */
+function preflopSource(spots: readonly Spot[], options: DealOptions, rest: Omit<Source, 'deal'>): Source[] {
+  if (!spots.length) return [];
+  return [{ ...rest, deal: (random) => { const d = deal(spots, 'close', random, options); return { spotId: d.spot.id, hand: d.hand, cards: d.cards }; } }];
+}
+
 function leakSources(report: LeakReport | undefined): Source[] {
-  return (report?.leaks ?? []).slice(0, DAILY_TOP_LEAKS).map((leak) => ({
-    spots: spotsForDrill(leak.drill),
-    options: leak.drill.hands?.length ? { hands: leak.drill.hands } : {},
-    origin: 'leak' as const,
-    target: leak.title,
-    leakId: leak.id,
-  }));
+  return (report?.leaks ?? []).slice(0, DAILY_TOP_LEAKS).flatMap((leak) =>
+    preflopSource(spotsForDrill(leak.drill), leak.drill.hands?.length ? { hands: leak.drill.hands } : {}, { origin: 'leak', target: leak.title, leakId: leak.id }),
+  );
 }
 
 function weakSources(history: readonly HistoryRecord[]): Source[] {
   return weakestSpots(history, DAILY_WEAK_MIN_HANDS, DAILY_WEAK_SPOTS).flatMap((w) => {
     const spot = getSpot(w.spotId);
-    return spot ? [{ spots: [spot], options: {}, origin: 'weak' as const, target: spot.title }] : [];
+    return spot ? preflopSource([spot], {}, { origin: 'weak', target: spot.title }) : [];
   });
 }
 
 /** A brand-new user: one source per core spot type, so the warm-up mixes them. */
 const warmUpSources = (): Source[] =>
-  CORE_SPOT_TYPES.map((type) => ({ spots: SPOTS.filter((s) => s.type === type), options: {}, origin: 'weak' as const, target: 'Warm-up' }));
+  CORE_SPOT_TYPES.flatMap((type) => preflopSource(SPOTS.filter((s) => s.type === type), {}, { origin: 'weak', target: 'Warm-up' }));
 
 /** Deal `count` hands round-robin over `sources`, never repeating a spot + hand already in `seen`. */
 function dealFrom(sources: Source[], count: number, random: RandomFn, seen: Set<string>): DeckItem[] {
   const items: DeckItem[] = [];
-  const live = sources.filter((s) => s.spots.length > 0);
+  const live = [...sources];
   let turn = 0;
   while (items.length < count && live.length) {
     const i = turn % live.length;
     const source = live[i];
     let item: DeckItem | undefined;
     for (let t = 0; t < MAX_DEAL_TRIES && !item; t++) {
-      const d = deal(source.spots, 'close', random, source.options);
-      const key = reviewCardId(d.spot.id, d.hand);
+      const d = source.deal(random);
+      const key = reviewCardId(d.spotId, d.hand);
       if (seen.has(key)) continue;
       seen.add(key);
-      item = { spotId: d.spot.id, hand: d.hand, cards: d.cards, origin: source.origin, target: source.target, ...(source.leakId ? { leakId: source.leakId } : {}) };
+      item = { ...d, origin: source.origin, target: source.target, ...(source.leakId ? { leakId: source.leakId } : {}) };
     }
     if (item) {
       items.push(item);
@@ -91,18 +96,32 @@ function dealFrom(sources: Source[], count: number, random: RandomFn, seen: Set<
   return items;
 }
 
+/** Postflop goes second, so it takes about a third of the new hands, however many preflop sources there are. */
+function withPostflop(preflop: Source[], records: readonly PostflopRecord[], now: number): Source[] {
+  const postflop = postflopFocus(records, now).map(({ drill, ...rest }): Source => ({ ...rest, deal: (random) => dealPostflop(drill, random) }));
+  if (!postflop.length) return preflop;
+  const mixed: Source[] = [];
+  const turns = Math.max(preflop.length, postflop.length * 2);
+  for (let i = 0; i < turns; i++) {
+    mixed.push(preflop[i % preflop.length]);
+    if (i % 2 === 0) mixed.push(postflop[(i / 2) % postflop.length]);
+  }
+  return mixed;
+}
+
 /**
  * Build today's 10 hands: up to DAILY_MAX_REVIEW due review cards (most overdue first), then the
  * report's top leaks round-robin — or the weakest spots, or a core warm-up for a new user.
  * Never the same spot + hand twice. Deterministic for a given `random`.
  */
-export function buildDailyRun({ deck, report, history, today, random = Math.random, now = Date.now() }: DailyInput): DeckRun {
+export function buildDailyRun({ deck, report, history, postflop = [], today, random = Math.random, now = Date.now() }: DailyInput): DeckRun {
   const review = dueReviewItems(deck, today, random, DAILY_MAX_REVIEW);
   const seen = new Set(review.map((it) => reviewCardId(it.spotId, it.hand)));
   const rest = DAILY_LENGTH - review.length;
   let sources = leakSources(report);
   if (!sources.length) sources = weakSources(history);
   if (!sources.length) sources = warmUpSources();
+  sources = withPostflop(sources, postflop, now);
   const items = [...review, ...dealFrom(sources, rest, random, seen)];
   // A source can run dry (a tiny leak group that's all in review already): top up with a warm-up.
   if (items.length < DAILY_LENGTH) items.push(...dealFrom(warmUpSources(), DAILY_LENGTH - items.length, random, seen));

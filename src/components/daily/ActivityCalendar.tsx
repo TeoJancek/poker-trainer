@@ -19,7 +19,8 @@ export function ActivityCalendar({
   title = 'Training calendar',
   className,
 }: {
-  history: readonly HistoryRecord[];
+  /** Preflop and postflop answers. */
+  history: readonly Pick<HistoryRecord, 'ts'>[];
   days: Record<LocalDate, DailyDayResult>;
   today: LocalDate;
   title?: string;

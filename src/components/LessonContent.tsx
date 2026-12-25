@@ -1,7 +1,7 @@
 /** Rendering helpers for lessons: rich text (paragraphs, bullets, **bold**) and the diagrams. */
 import { Fragment, type ReactNode } from 'react';
 import type { LessonVisual } from '../learn/lessons';
-import { handAt, parseHandClass } from '../poker/cards';
+import { SUITS, cardToString, handAt, isRank, parseHandClass, type Card } from '../poker/cards';
 import { getRange } from '../poker/ranges';
 import {
   ALL_IN,
@@ -16,6 +16,10 @@ import {
   squeezeSize,
   threeBetSize,
 } from '../poker/spots';
+import { readBoard } from '../postflop/reading';
+import { BET_FRACTIONS, cardToId } from '../postflop/scenario';
+import { useSettings } from '../state/store';
+import { PlayingCard } from './PlayingCard';
 import { PokerTable } from './PokerTable';
 import { RangeGrid, RangeLegend } from './RangeGrid';
 import { cx } from './theme';
@@ -177,29 +181,127 @@ const SIZE_ROWS: { action: string; rule: string; example: string }[] = [
 ];
 
 export function SizesTable() {
+  const raiseTo = bbRaiseVsLimpSize(1);
   return (
-    <div className="overflow-hidden rounded-tile border border-line">
-      <table className="w-full text-left text-sm">
-        <thead className="eyebrow bg-surface-2 text-muted">
-          <tr>
-            <th className="px-3 py-2.5 font-semibold">Action</th>
-            <th className="px-3 py-2.5 font-semibold">Size</th>
-            <th className="hidden px-3 py-2.5 font-semibold sm:table-cell">Example</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-line">
-          {SIZE_ROWS.map((r) => (
-            <tr key={r.action} className="align-top">
-              <td className="px-3 py-2.5 font-semibold whitespace-nowrap">{r.action}</td>
-              <td className="px-3 py-2.5 text-ink/85">
-                {r.rule}
-                <div className="mt-0.5 text-caption text-muted sm:hidden">{r.example}</div>
-              </td>
-              <td className="hidden px-3 py-2.5 whitespace-nowrap text-muted sm:table-cell">{r.example}</td>
+    <div className="space-y-3">
+      <RaiseToExample to={raiseTo} posted={1} />
+      <div className="overflow-hidden rounded-tile border border-line">
+        <table className="w-full text-left text-sm">
+          <thead className="eyebrow bg-surface-2 text-muted">
+            <tr>
+              <th className="w-24 px-3 py-2.5 font-semibold sm:w-auto">Action</th>
+              <th className="px-3 py-2.5 font-semibold">Size</th>
+              <th className="hidden px-3 py-2.5 font-semibold sm:table-cell">Example</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody className="divide-y divide-line">
+            {SIZE_ROWS.map((r) => (
+              <tr key={r.action} className="align-top">
+                <td className="px-3 py-2.5 font-semibold sm:whitespace-nowrap">{r.action}</td>
+                <td className="px-3 py-2.5 text-ink/85">
+                  {r.rule}
+                  <div className="mt-0.5 text-caption text-muted sm:hidden">{r.example}</div>
+                </td>
+                <td className="hidden px-3 py-2.5 whitespace-nowrap text-muted sm:table-cell">{r.example}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+/** "Raise to 4bb" = the 1bb already posted + the 3bb you add, one block per big blind. */
+function RaiseToExample({ to, posted }: { to: number; posted: number }) {
+  return (
+    <div className="rounded-tile border border-line bg-surface-2 p-3.5">
+      <div className="text-heading">
+        Raise to {bb(to)} <span className="font-medium text-muted">(adds {bb(to - posted)})</span>
+      </div>
+      <p className="mt-0.5 text-caption text-muted">You’re in the big blind and one player limps.</p>
+      <div className="mt-3 flex gap-1" aria-hidden="true">
+        {Array.from({ length: to }, (_, i) => (
+          <span key={i} className={cx('h-3 flex-1 rounded-full', i < posted ? 'bg-info' : 'bg-act-raise')} />
+        ))}
+      </div>
+      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-caption text-muted">
+        <span className="inline-flex items-center gap-1.5">
+          <span className="size-2.5 rounded-full bg-info" aria-hidden="true" /> {bb(posted)} blind, already in
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="size-2.5 rounded-full bg-act-raise" aria-hidden="true" /> {bb(to - posted)} you add
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/** "Ah7c2d" → cards (lesson content is checked by a test, so bad codes simply don't show). */
+export function boardCards(codes: string): Card[] {
+  return (codes.match(/../g) ?? [])
+    .map(([rank, suit]) => ({ rank, suit }))
+    .filter((c): c is Card => isRank(c.rank) && (SUITS as readonly string[]).includes(c.suit));
+}
+
+/** Example flops and turns, each with its texture in words. */
+function BoardExamples({ boards }: { boards: string[] }) {
+  const { fourColorDeck } = useSettings();
+  return (
+    <ul className="divide-y divide-line-subtle">
+      {boards.map((codes) => {
+        const cards = boardCards(codes);
+        const texture = readBoard(cards.map(cardToId));
+        return (
+          <li key={codes} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3 first:pt-0 last:pb-0">
+            <span className="flex shrink-0 gap-1.5 [--card-w:42px]">
+              {cards.map((card) => (
+                <PlayingCard key={cardToString(card)} card={card} size="md" fourColor={fourColorDeck} animate={false} />
+              ))}
+            </span>
+            <span className="min-w-[110px] flex-1 text-sm font-semibold text-ink">{texture.label}</span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+const POT_ODDS_ROWS = (
+  [
+    ['b33', 'A third of the pot'],
+    ['b50', 'Half the pot'],
+    ['b75', 'Three quarters'],
+    ['b100', 'Full pot'],
+  ] as const
+).map(([choice, label]) => {
+  const bet = BET_FRACTIONS[choice] ?? 0;
+  return { label, percent: Math.round((bet / (1 + 2 * bet)) * 100) };
+});
+
+/** Equity needed to call each bet size. */
+function PotOddsChart() {
+  return (
+    <div>
+      <div className="mb-3 flex items-baseline justify-between gap-3">
+        <span className="eyebrow text-muted">They bet</span>
+        <span className="eyebrow text-muted">You need</span>
+      </div>
+      <dl className="space-y-3">
+        {POT_ODDS_ROWS.map((r) => (
+          <div key={r.label} className="grid grid-cols-[1fr_auto] items-baseline gap-x-3 gap-y-1.5">
+            <dt className="text-sm font-semibold">{r.label}</dt>
+            <dd className="num text-lg leading-none font-bold text-mint">{r.percent}%</dd>
+            {/* Bars share one scale: the full width is 50% equity. */}
+            <div aria-hidden="true" className="col-span-2 h-2 overflow-hidden rounded-full bg-surface-3">
+              <div className="h-full rounded-full bg-mint" style={{ width: `${r.percent * 2}%` }} />
+            </div>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-4 rounded-tile bg-surface-2 px-3.5 py-2.5 text-center text-sm text-ink/90">
+        Call ÷ (pot + their bet + your call) = <b className="font-semibold text-ink">equity needed</b>
+      </p>
     </div>
   );
 }
@@ -256,6 +358,18 @@ export function LessonVisualView({ visual }: { visual: LessonVisual }) {
       return (
         <Figure caption={visual.caption}>
           <SizesTable />
+        </Figure>
+      );
+    case 'boards':
+      return (
+        <Figure caption={visual.caption}>
+          <BoardExamples boards={visual.boards} />
+        </Figure>
+      );
+    case 'potOdds':
+      return (
+        <Figure caption={visual.caption}>
+          <PotOddsChart />
         </Figure>
       );
   }

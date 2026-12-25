@@ -1,4 +1,4 @@
-# Design system
+# Streetwise design system
 
 Dark, green-felt identity with a mint accent. Clean data look (GTO Wizard) + rewarding streak feel.
 Everything is in `src/index.css` (tokens + component styles) and `src/design/*` (React components).
@@ -85,6 +85,37 @@ grids of tiles `gap-2.5`/`gap-3` · inside cards 12–16px between rows. Phone f
 | `MonthHeatmap` | `<MonthHeatmap year={2026} month={11} values={{ '2026-12-03': 10 }} completed={[…]} today="2026-12-21" onSelect? />` (Monday first) |
 | `stagger(i)` / `usePrefersReducedMotion()` | `<li className="animate-slide-up" style={stagger(i)}>` |
 
+### Table, cards and action bar (`src/components/table`, `PlayingCard.tsx`)
+
+Contract: `table/types.ts`. Live examples (preflop, flop, turn, river, all-in, named seats, 4-colour): the **Table** card of the showcase.
+
+```tsx
+<div className="[--table-max-h:40vh]">
+  <TableView
+    model={{ seats, heroId: 'BB', dealerId: 'BTN', pot: 9.1, totalPot: 16, board, boardSeen: 3 }}
+    fourColor={settings.fourColorDeck}
+    dealKey={handId}
+  />
+</div>
+<ActionBar
+  actions={[
+    { id: 'fold', label: 'Fold', tone: 'fold', shortcut: 'F' },
+    { id: 'call', label: 'Call', detail: 'adds 6.9bb', tone: 'call', shortcut: 'C' },
+    { id: 'raise', label: 'Raise to\u00a020.7bb', detail: 'adds 20.7bb', tone: 'raise', shortcut: 'R' },
+  ]}
+  onAction={act}
+/>
+```
+
+- **TableView**: 2–6 seats, clockwise, hero at the bottom. `board` undefined = wide preflop table with the pot in the middle; any array (also `[]`) = the taller table (1.22:1) with five card places. Only cards from index `boardSeen` on flip in. A new `dealKey` deals again.
+- Height: set `--table-max-h` on a parent (default 60vh). Everything inside is sized in `cqw` (1% of the table width), positions are in `table/layout.ts`, styles are `.pt-*` in `index.css`. Keep the table ≥ 260px wide, or the minimum text sizes get tight.
+- Screen readers hear one sentence (`describeTable`): pot, board, then every seat.
+- **ActionBar**: 2–6 buttons (2, 3, 2×2, 3+2, 3×2; one row when the bar is wide). It shows shortcuts on devices with a mouse, but the screen handles the keys. Labels wrap at spaces, never truncate.
+- **Sizes are "raise to" totals** and the detail line says what hero adds: "3-bet to 10bb" / "adds 9bb". Preflop: `spotBarActions(spot)`, `spotToTable(spot)`.
+- **PlayingCard**: `size` `lg` (hole cards, tilted) · `md` (board, width `--card-w`) · `sm`; `fourColor`; `animate={false}` for cards already on the table. Suits are SVG paths (`SUIT_PATH`), never emoji.
+
+Layout variants: `wide:` (two columns) · `short:` (phone landscape) · `compact:` (portrait phones up to 700px tall) · `topnav:` · `can-hover:`.
+
 Icons (`src/components/icons.tsx`, also re-exported from `../design`): 24 grid, 1.8 stroke, round caps, `currentColor`.
 `ICONS` maps names → components (`'target' 'cards' 'flame' 'star' 'check' 'trophy' 'calendar' 'review' 'bolt' …`), `getIcon(name)` falls back to star.
 Note: `PlayIcon` is the legacy *cards* icon (Train tab, = `CardsIcon`); the triangle is `PlayTriangleIcon` (`ICONS.play`).
@@ -96,7 +127,7 @@ Component styles (`.ds-btn`, `.ds-card`, `.ds-chip`) live in the CSS `components
 
 Animation classes: `animate-fade-in` · `animate-slide-up` · `animate-slide-in-right` / `-left` (next hand) · `animate-scale-in` · `animate-pop` ·
 `animate-correct` · `animate-mixed` · `animate-wrong` · `animate-progress` (bar fill, use with `origin-left`) · `animate-reveal` (report reveal) ·
-`animate-flame` · `animate-shimmer` · `animate-line-draw` · `animate-confetti` · `animate-glow-burst` · `animate-deal`.
+`animate-flame` · `animate-shimmer` · `animate-line-draw` · `animate-confetti` · `animate-glow-burst` · `animate-deal` (hole cards) · `animate-flip-in` (board cards).
 Use them as **class names** (Tailwind only emits a keyframe when its class appears in the source).
 
 Rules: transitions 150–250ms with `ease-snappy`; press state `active:scale-[0.98]`; no loops except the streak flame and skeleton shimmer;
