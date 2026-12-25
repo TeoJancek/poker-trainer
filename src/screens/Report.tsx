@@ -8,6 +8,7 @@ import type { LeakExample } from '../coach/types';
 import { useToday } from '../coach/useToday';
 import { HandSpotSheet } from '../components/report/HandSpotSheet';
 import { LeakCard } from '../components/report/LeakCard';
+import { PostflopLeaks } from '../components/report/PostflopLeaks';
 import { NextStepsCard, ReportComparison, ReportHero, ReportHistory, StrengthList } from '../components/report/ReportParts';
 import { deckStats } from '../coach/review';
 import { ArrowRightIcon, Card, CheckCircleIcon, ClipboardIcon, EmptyState, InfoIcon, LinkButton, PageHeader, PlayTriangleIcon, SectionHeader } from '../design';
@@ -54,6 +55,7 @@ export function ReportScreen() {
             }
           />
         </Card>
+        <PostflopLeaks records={data.postflop.records} />
       </div>
     );
   }
@@ -127,6 +129,8 @@ export function ReportScreen() {
           </div>
         )}
       </section>
+
+      <PostflopLeaks records={data.postflop.records} />
 
       <div className="mt-8 grid grid-cols-1 items-start gap-8 md:grid-cols-2 md:gap-4 lg:gap-5">
         {report.strengths.length > 0 && <StrengthList report={report} />}

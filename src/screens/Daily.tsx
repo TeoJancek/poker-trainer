@@ -4,11 +4,10 @@
  * local day changes — but never swapped out while it's on screen: a drill started before
  * midnight still counts for the day it was built.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ActivityCalendar } from '../components/daily/ActivityCalendar';
 import { RunPartsList, RunRecap, originLabel, runComposition } from '../components/daily/DailyParts';
-import type { AnswerInfo } from '../components/FeedbackPanel';
-import { HandQuestion } from '../components/HandQuestion';
+import { DeckQuestion, canShowItem } from '../components/DeckQuestion';
 import { dailyStreak, isDailyStale } from '../coach/daily';
 import { deckScore, isDeckAnswered, isLastDeckItem } from '../coach/deckRun';
 import { deckStats } from '../coach/review';
@@ -39,10 +38,8 @@ import {
   stagger,
 } from '../design';
 import { formatScore } from '../learn/progress';
-import { getFrequencies } from '../poker/ranges';
-import { getSpot, type ActionKind } from '../poker/spots';
 import { href } from '../router';
-import { advanceDeck, answerDeck, ensureDailyRun, finishDeck, useAppData } from '../state/store';
+import { advanceDeck, ensureDailyRun, finishDeck, useAppData } from '../state/store';
 import type { AppData } from '../state/types';
 
 const prettyDate = (d: LocalDate) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
@@ -53,6 +50,8 @@ function summaryTail(summary: string | undefined): string | undefined {
   if (!tail) return undefined;
   return /^vs\b/.test(tail) ? tail : tail.charAt(0).toUpperCase() + tail.slice(1);
 }
+
+const allAnswers = (data: AppData) => [...data.history, ...data.postflop.records];
 
 export function DailyScreen() {
   const data = useAppData();
@@ -137,7 +136,7 @@ function DailyIntro({ run, data, today, onStart }: { run: DeckRun; data: AppData
             <StatTile label="Drills" value={totalDrills} size="sm" hint="completed" />
           </div>
           <Card className="animate-slide-up md:col-span-2 lg:col-span-1" style={stagger(2, 60)}>
-            <ActivityCalendar history={data.history} days={data.daily.days} today={today} />
+            <ActivityCalendar history={allAnswers(data)} days={data.daily.days} today={today} />
           </Card>
         </div>
       </div>
@@ -149,12 +148,9 @@ function DailyIntro({ run, data, today, onStart }: { run: DeckRun; data: AppData
 
 function DailySession({ run, fourColor, onFinish }: { run: DeckRun; fourColor: boolean; onFinish: () => void }) {
   const item = run.items[run.position];
-  const spot = item ? getSpot(item.spotId) : undefined;
-  const current = run.answers[run.position];
   const last = isLastDeckItem(run);
   const answered = isDeckAnswered(run);
 
-  const onAnswer = useCallback((action: ActionKind) => answerDeck('daily', action), []);
   const onNext = useCallback(() => {
     if (!answered) return;
     if (last) {
@@ -164,15 +160,10 @@ function DailySession({ run, fourColor, onFinish }: { run: DeckRun; fourColor: b
     window.scrollTo(0, 0);
   }, [answered, last, onFinish]);
 
-  const answer = useMemo<AnswerInfo | null>(
-    () => (current && item ? { action: current.action, result: current.result, freqs: getFrequencies(item.spotId, item.hand), ratingDelta: current.ratingDelta } : null),
-    [current, item],
-  );
-
   const done = run.answers.length;
   const score = deckScore(run);
 
-  if (!item || !spot) {
+  if (!canShowItem(item)) {
     return (
       <Card className="mt-8">
         <EmptyState icon={XIcon} tone="danger" title="This hand couldn’t be loaded" text="Skip it and carry on with the drill." action={<Button variant="primary" onClick={() => (last ? finishDeck('daily') : advanceDeck('daily'))}>Skip</Button>} />
@@ -202,13 +193,9 @@ function DailySession({ run, fourColor, onFinish }: { run: DeckRun; fourColor: b
         </div>
       </div>
 
-      <HandQuestion
-        spot={spot}
-        hand={item.hand}
-        cards={item.cards}
-        dealKey={`${run.id}-${run.position}`}
-        answer={answer}
-        onAnswer={onAnswer}
+      <DeckQuestion
+        run={run}
+        item={item}
         onNext={onNext}
         nextLabel={last ? 'See results' : 'Next hand'}
         label={originLabel(item)}
@@ -308,7 +295,7 @@ function DailyComplete({ run, data, today, celebrate, onNewDay }: { run: DeckRun
 
         <div className="min-w-0">
           <Card className="animate-slide-up" style={stagger(1, 60)}>
-            <ActivityCalendar history={data.history} days={data.daily.days} today={today} />
+            <ActivityCalendar history={allAnswers(data)} days={data.daily.days} today={today} />
           </Card>
         </div>
       </div>

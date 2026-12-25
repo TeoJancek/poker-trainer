@@ -9,6 +9,7 @@ import { POSTFLOP_DRILL_TERMS, getTerm } from '../../learn/glossary';
 import { classify } from '../../poker/cards';
 import { idToCard, parseScenario, situationOf } from '../../postflop/scenario';
 import { POSTFLOP_RESULT_LABELS, type PostflopChoice, type PostflopScenario, type ScenarioAnalysis } from '../../postflop/types';
+import { actionSound, useQuestionSounds } from '../../sound/useSounds';
 import { useIsFocusMode } from '../focus';
 import { TermCard } from '../Glossary';
 import { isWide } from '../HandQuestion';
@@ -99,6 +100,7 @@ function Question({
   const graded = answered ? analysis?.options.find((o) => o.choice === choice) : undefined;
   const result = graded?.result;
   const showResult = result !== undefined;
+  useQuestionSounds({ dealKey, action: choice && actionSound(choice), result, newBoardCards: scenario.board.length === 3 ? 3 : 1 });
   const chosenOption = situation.options.find((o) => o.choice === choice);
 
   const act = useCallback(
@@ -260,7 +262,9 @@ function Question({
             </div>
           </ResultFeedback>
         ) : (
-          <ActionBar actions={actions} onAction={act} />
+          <div data-sound="own">
+            <ActionBar actions={actions} onAction={act} />
+          </div>
         )}
       </div>
 

@@ -1,3 +1,4 @@
+import { sound } from '../sound';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { Result } from '../poker/grading';
 import { cx } from '../components/theme';
@@ -41,6 +42,7 @@ export function Celebration({
   const [playing, setPlaying] = useState(true);
   useEffect(() => {
     setPlaying(true);
+    sound.play('celebrate');
     const t = window.setTimeout(() => setPlaying(false), duration + 400);
     return () => window.clearTimeout(t);
   }, [playKey, duration]);

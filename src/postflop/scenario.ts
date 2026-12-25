@@ -6,7 +6,7 @@
  *       drill  matchup role hole board     line (streets split by "/", out-of-position player first)
  */
 import type { CardId } from '../engine/types';
-import { RANKS, SUITS, type Card } from '../poker/cards';
+import { RANKS, SUITS, classify, type Card, type HandClass } from '../poker/cards';
 import { isInPositionPostflop, type Position } from '../poker/positions';
 import { OPEN_SIZE, STACK_BB } from '../poker/spots';
 import {
@@ -203,6 +203,13 @@ export function situationOf(s: PostflopScenario): PostflopSituation {
     toCall,
     options,
   };
+}
+
+/** The hand class of hero's cards, e.g. "AKs" (used as the review card's hand). Throws on an invalid id. */
+export function scenarioHand(id: string): HandClass {
+  const s = parseScenario(id);
+  if (!s) throw new Error(`Invalid scenario: ${id}`);
+  return classify(idToCard(s.hole[0]), idToCard(s.hole[1]));
 }
 
 /** "BTN vs BB · turn" */

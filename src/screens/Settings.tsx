@@ -2,6 +2,7 @@ import { useRef, useState, type ChangeEvent } from 'react';
 import { PageHeader } from '../components/AppShell';
 import { downloadProgress } from '../components/downloadProgress';
 import { ModePicker } from '../components/ModePicker';
+import { SoundSettings } from '../components/settings/SoundSettings';
 import { PlayingCard } from '../components/PlayingCard';
 import {
   Badge,
@@ -40,6 +41,7 @@ export function SettingsScreen() {
   const lessonCount = Object.keys(data.lessons).length;
   const saved: { label: string; value: number }[] = [
     { label: 'hands', value: data.history.length },
+    { label: 'postflop hands', value: data.postflop.records.length },
     {
       label: data.reports.length === 1 ? 'checkup' : 'checkups',
       value: data.reports.length,
@@ -228,6 +230,8 @@ export function SettingsScreen() {
           </div>
         </Card>
       </div>
+
+      <SoundSettings />
 
       <Card className="space-y-4">
         <SectionHeader title="Your progress" className="mb-0" />

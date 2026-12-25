@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActionButtons, ACTION_KEYS } from './ActionBar';
 import { FeedbackPanel, ResultBadge, type AnswerInfo } from './FeedbackPanel';
+import { actionSound, useQuestionSounds } from '../sound/useSounds';
 import { useIsFocusMode } from './focus';
 import { SpotInfoSheet } from './Glossary';
 import { ArrowRightIcon, CheckIcon, EyeOffIcon, InfoIcon, TargetIcon } from './icons';
@@ -71,6 +72,7 @@ export function HandQuestion({
   const feedbackRef = useRef<HTMLDivElement>(null);
   const nextRef = useRef<HTMLButtonElement>(null);
   const answered = answer !== null;
+  useQuestionSounds({ dealKey, action: answer && actionSound(answer.action), result: blind ? undefined : answer?.result });
   const focus = useIsFocusMode();
 
   // Focus "Next" once answered — without letting the browser scroll it into view (autoFocus did,
@@ -208,7 +210,9 @@ export function HandQuestion({
             </div>
           </ResultFeedback>
         ) : (
-          <ActionButtons spot={spot} onAction={onAnswer} />
+          <div data-sound="own">
+            <ActionButtons spot={spot} onAction={onAnswer} />
+          </div>
         )}
       </div>
 

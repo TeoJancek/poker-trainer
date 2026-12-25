@@ -1,6 +1,8 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { AppShell } from './components/AppShell';
 import { useRoute } from './router';
+import { useAppSound } from './sound/useSounds';
+import { useSettings } from './state/store';
 import { HomeScreen } from './screens/Home';
 import { TrainerScreen } from './screens/Trainer';
 
@@ -23,6 +25,7 @@ const DesignShowcase = import.meta.env.DEV ? named(() => import('./design/Showca
 
 export default function App() {
   const { path } = useRoute();
+  useAppSound(useSettings().sound);
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [path]);

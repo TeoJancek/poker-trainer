@@ -21,6 +21,7 @@ const TAB_FOR: Partial<Record<RoutePath, RoutePath>> = {
   '/stats': '/progress',
   '/report': '/progress',
   '/checkup': '/train',
+  '/postflop': '/train',
   '/review': '/train',
   '/daily': '/',
 };

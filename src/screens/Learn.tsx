@@ -59,10 +59,10 @@ import type { Result } from '../poker/grading';
 import { getFrequencies } from '../poker/ranges';
 import { difficultyFor, ratingDelta } from '../poker/rating';
 import { getSpot, type ActionKind } from '../poker/spots';
-import { parseScenario, scenarioTitle, situationOf } from '../postflop/scenario';
+import { scenarioHand, parseScenario, scenarioTitle, situationOf } from '../postflop/scenario';
 import { POSTFLOP_RESULT_LABELS, type PostflopChoice, type ScenarioAnalysis } from '../postflop/types';
 import { href, navigate, useRoute } from '../router';
-import { advanceQuiz, answerPostflopQuiz, answerQuiz, finishQuiz, getAppData, scenarioHand, startQuiz, useAppData } from '../state/store';
+import { advanceQuiz, answerPostflopQuiz, answerQuiz, finishQuiz, getAppData, startQuiz, useAppData } from '../state/store';
 
 export function LearnScreen() {
   const { params } = useRoute();

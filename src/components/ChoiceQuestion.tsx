@@ -1,4 +1,5 @@
 /** A multiple-choice lesson question: prompt, options, then the explanation and the lesson point. */
+import { sound } from '../sound';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { RememberLine, ResultBadge } from './FeedbackPanel';
 import { ArrowRightIcon, CheckIcon, XIcon } from './icons';
@@ -44,14 +45,15 @@ export function ChoiceQuestion({
       firstRender.current = false;
       return;
     }
-    if (answered)
-      requestAnimationFrame(() =>
+    if (!answered) return;
+    sound.play(correct ? 'correct' : 'mistake', { delayMs: 120 });
+    requestAnimationFrame(() =>
         feedbackRef.current?.scrollIntoView({
           behavior: 'smooth',
           block: 'nearest',
         }),
       );
-  }, [answered]);
+  }, [answered, correct]);
 
   // Keys: A–D or 1–4 to answer, Space / Enter / N for next.
   useEffect(() => {

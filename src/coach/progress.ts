@@ -77,7 +77,7 @@ export function weeklyBySpotType(history: readonly HistoryRecord[], today: Local
 }
 
 /** Hands answered per local day (for the calendar heatmap). */
-export function handsPerDay(history: readonly HistoryRecord[]): Record<LocalDate, number> {
+export function handsPerDay(history: readonly Pick<HistoryRecord, 'ts'>[]): Record<LocalDate, number> {
   const out: Record<LocalDate, number> = {};
   for (const rec of history) {
     const d = toLocalDate(rec.ts);

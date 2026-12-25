@@ -13,7 +13,6 @@ import { MAX_REPORTS, type CheckupKind, type CheckupScope, type DeckRun, type Lo
 import { getLesson } from '../learn/lessons';
 import { recordQuiz } from '../learn/progress';
 import { advanceRun, answerRun, createQuizRun, finishRun, runScore, type QuizAnswer } from '../learn/quiz';
-import { classify } from '../poker/cards';
 import { closeness } from '../poker/dealer';
 import { grade, type Result } from '../poker/grading';
 import type { HistoryRecord, HistorySource } from '../poker/history';
@@ -35,7 +34,7 @@ import {
   type StorageProblem,
   type StorageRead,
 } from './persistence';
-import { idToCard, parseScenario } from '../postflop/scenario';
+import { scenarioHand } from '../postflop/scenario';
 import type { PostflopChoice, PostflopRecord, PostflopSnapshot, ScenarioAnalysis } from '../postflop/types';
 import { MAX_POSTFLOP_RECORDS, prunePostflopSessions } from './postflopData';
 import { DATA_VERSION, type AppData, type Settings, type TrainerSnapshot } from './types';
@@ -292,13 +291,6 @@ export function saveTrainerSession(snapshot: TrainerSnapshot, record?: HistoryRe
 export const coarseAction = (choice: PostflopChoice): ActionKind =>
   choice === 'fold' || choice === 'check' || choice === 'call' || choice === 'allin' ? choice : 'raise';
 
-/** The hand class of a scenario's hole cards ("AKs"), used as the review card's hand. */
-export function scenarioHand(scenarioId: string): string {
-  const s = parseScenario(scenarioId);
-  if (!s) throw new Error(`Invalid scenario: ${scenarioId}`);
-  return classify(idToCard(s.hole[0]), idToCard(s.hole[1]));
-}
-
 /** Build the record of a postflop answer from the coach's analysis. */
 export function postflopRecord(
   analysis: ScenarioAnalysis,
@@ -451,7 +443,7 @@ export function clearReviewRun(): void {
 export function ensureDailyRun(today: LocalDate = toLocalDate()): void {
   if (!isDailyStale(state.daily.run, today)) return;
   const latest = state.reports[state.reports.length - 1];
-  const run = buildDailyRun({ deck: state.review, report: latest, history: state.history, today, random: Math.random, now: Date.now() });
+  const run = buildDailyRun({ deck: state.review, report: latest, history: state.history, postflop: state.postflop.records, today, random: Math.random, now: Date.now() });
   setState({ ...state, daily: { ...state.daily, run } });
 }
 
@@ -466,6 +458,18 @@ export function answerDeck(kind: DeckRun['kind'], action: ActionKind): void {
   if (!graded) return;
   const next = answerDeckRun(run, { action, result: graded.result, ratingDelta: graded.ratingDelta, ts: now }, now);
   setState(withDeckRun(withAnswer(state, graded.record), next));
+}
+
+/** Answer a postflop item of a review session or the daily drill. Your rating doesn't change. */
+export function answerPostflopDeck(kind: DeckRun['kind'], analysis: ScenarioAnalysis, choice: PostflopChoice): void {
+  const run = deckRunOf(kind);
+  if (!run || run.finished || isDeckAnswered(run)) return;
+  const item = run.items[run.position];
+  const now = Date.now();
+  const record = item.spotId === analysis.scenarioId && postflopRecord(analysis, choice, { source: item.origin === 'review' ? 'review' : 'daily' }, now);
+  if (!record) return;
+  const next = answerDeckRun(run, { action: coarseAction(choice), choice, result: record.result, ratingDelta: 0, ts: now }, now);
+  setState(withDeckRun(withPostflopAnswer(state, record), next));
 }
 
 export function advanceDeck(kind: DeckRun['kind']): void {
