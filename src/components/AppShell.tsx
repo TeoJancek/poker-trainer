@@ -2,10 +2,7 @@ import type { ReactNode } from 'react';
 import { href, useRoute, type RoutePath } from '../router';
 import { useIsFocusMode } from './focus';
 import { BookIcon, ChartIcon, ChevronLeftIcon, GearIcon, GridIcon, HomeIcon, PlayIcon, type IconComponent } from './icons';
-<<<<<<< HEAD
 import { SUIT_PATH } from './PlayingCard';
-=======
->>>>>>> origin/main
 import { StorageWarning } from './StorageWarning';
 import { cx } from './theme';
 
