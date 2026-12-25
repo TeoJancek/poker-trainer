@@ -123,6 +123,10 @@ Note: `PlayIcon` is the legacy *cards* icon (Train tab, = `CardsIcon`); the tria
 Legacy `src/components/ui.tsx` (`Button`, `LinkButton`, `Panel`, `SectionTitle`, `Chip`, `Segmented`, `Toggle`, `StatTile`, `Kbd`, `AccuracyBar`) now wraps these, same props.
 Component styles (`.ds-btn`, `.ds-card`, `.ds-chip`) live in the CSS `components` layer, so a utility in `className` (`h-14`, `px-8`, `rounded-xl`) always wins.
 
+The table of a hand being played or replayed is `LiveTable` (`table/LiveTable.tsx`, positions in `liveLayout.ts`, styles `.pt-live`).
+It fills its parent and sizes everything in `--u`, 1% of its shorter side, with minimum pixel sizes for text. It draws one
+`LiveTableModel`; the play room and the hand review each build their own.
+
 ## Motion
 
 Animation classes: `animate-fade-in` · `animate-slide-up` · `animate-slide-in-right` / `-left` (next hand) · `animate-scale-in` · `animate-pop` ·

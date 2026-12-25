@@ -26,6 +26,8 @@ export interface PreflopSpot {
   earlierCallers: number[];
   /** Players still in who can act after this one (a raise counts everybody else who isn't all-in). */
   behind: number;
+  /** Two players were dealt in: the button opens far more hands than any chart. */
+  headsUp: boolean;
   /** Chips this player had put in before acting. */
   own: number;
   /** Highest street total to match, at least the big blind. */
@@ -79,6 +81,7 @@ export function preflopLine(view: TableView): PreflopLine {
       callers,
       earlierCallers,
       behind: bets.filter((b, i) => i !== seat && !folded[i] && b < start[i] && !acted.has(i)).length,
+      headsUp: n === 2,
       own: bets[seat],
       price: Math.max(view.bigBlind, ...bets),
       pot,

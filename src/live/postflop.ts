@@ -9,7 +9,6 @@
 import type { TableView } from '../bots/types';
 import type { GameAction } from '../engine/types';
 import type { LiveGrade } from '../play/types';
-
 import type { Result } from '../poker/grading';
 import { isInPositionPostflop } from '../poker/positions';
 import { analyze } from '../postflop/analyze';
@@ -23,7 +22,7 @@ import { chartPositions } from './preflopLine';
 import { gradeOptions, onBubble, priceOf, tell, type PricedOption } from './priced';
 import { readTable, styledDefence } from './ranges';
 import { dealOut, priceBet, shareOf, type Answer } from './sample';
-import { actionText, allInTo, atMost, capitalize, costOf, money, pct, sized } from './text';
+import { actionText, allInTo, atMost, atTheTable, capitalize, costOf, money, pct, sized } from './text';
 
 const FRACTION = { b33: 0.33, b50: 0.5, b75: 0.75, b100: 1 } as const;
 type BetChoice = keyof typeof FRACTION;
@@ -63,7 +62,7 @@ function gradeDrill(view: TableView, action: GameAction, id: string, choice: Pos
     result: option.result,
     basis: 'postflop',
     best: choice === analysis.best ? actionText(view, action) : choiceText(view, analysis.best),
-    explanation: option.explanation,
+    explanation: atTheTable(view, option.explanation),
     cost: costOf(option.result, top - option.ev),
     equity: analysis.equity,
     ...(analysis.potOdds === undefined ? {} : { potOdds: analysis.potOdds }),
@@ -196,7 +195,7 @@ function gradeHeadsUp(view: TableView, action: GameAction, villainSeat: number):
     result,
     basis: 'postflop',
     best: same ? actionText(view, action) : choiceText(view, numbers.best),
-    explanation,
+    explanation: atTheTable(view, explanation),
     cost: costOf(result, top - option.ev),
     equity: numbers.equity,
     ...(numbers.potOdds === undefined ? {} : { potOdds: numbers.potOdds }),

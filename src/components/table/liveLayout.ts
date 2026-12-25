@@ -52,7 +52,8 @@ export function liveLayout(aspect: number): LiveLayout {
     { seat: at(middle, height - HERO_HEIGHT / 2), bet: at(middle, heroTop - 4 - extra * 0.05), dealer: at(middle + 26, height - 5.5) },
     sideSlot(lower, lowerBet, lower + 7, false),
     sideSlot(upper, upperBet, upper + 9.5, false),
-    { seat: at(middle, SEAT.height / 2), bet: at(middle, SEAT.height + 3 + extra * 0.12), dealer: at(middle - 14.5, 17) },
+    // On a wide table there's no room between this seat and the pot, but plenty beside it.
+    { seat: at(middle, SEAT.height / 2), bet: extra > 0 ? at(middle, SEAT.height + 3 + extra * 0.12) : at(middle + 25, SEAT.height - 1), dealer: at(middle - 14.5, 17) },
     sideSlot(upper, upperBet, upper + 9.5, true),
     sideSlot(lower, lowerBet, lower + 7, true),
   ];

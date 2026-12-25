@@ -35,6 +35,8 @@ export function gradePreflop(view: TableView, action: GameAction): LiveGrade {
   if (call && (last?.allIn || call.allIn)) return gradeForStack(view, spot, hand, action);
   if (!last && spot.effective <= PUSH_FOLD_BB) return spot.position === 'BB' ? gradePriced(view, spot, hand, action) : gradePushFold(view, spot, hand, action);
 
+  if (!last && spot.headsUp && !spot.limpers.length) return gradeHeadsUpOpen(view, spot, hand, action);
+
   const match = chartFor(spot, chartPositions(view));
   if (!match) return gradePriced(view, spot, hand, action);
   if (last) {
@@ -166,6 +168,41 @@ function chartReason(view: TableView, spot: PreflopSpot, chart: Spot, kind: Acti
       if (main === 'fold') return chart.type === 'RFI' ? `With ${spot.behind} ${spot.behind === 1 ? 'player' : 'players'} still to act it runs into better hands too often.` : 'A raise mostly gets action from better hands.';
       return main === 'check' ? 'Take the free flop: a raise mostly gets action from better hands.' : `A raise makes the hands you beat fold and gets action from better ones. ${view.legal.call ? 'Call instead.' : ''}`;
   }
+}
+
+// ───────────── First to act with two players left ─────────────
+
+/** Shares of all hands: raise these, the next ones are close, the rest is folded. Common advice for deep heads-up play. */
+const HEADS_UP_OPEN = { raise: 0.74, close: 0.88 };
+
+function gradeHeadsUpOpen(view: TableView, spot: PreflopSpot, hand: HandClass, action: GameAction): LiveGrade {
+  const index = classIndex(hand);
+  let better = 0;
+  for (const i of PLAY_ORDER) {
+    if (i === index) break;
+    better += CLASS_SIZE[i] / 1326;
+  }
+  const plays = better < HEADS_UP_OPEN.raise;
+  const close = !plays && better < HEADS_UP_OPEN.close;
+  const good = sized(view, 2.5 * view.bigBlind);
+  const wins = `There is only one opponent and you have position after the flop, so the coach raises about ${pct(HEADS_UP_OPEN.raise)} of hands.`;
+  let result: Result;
+  let explanation: string;
+  if (isRaise(action)) {
+    const big = action.to > 4 * view.bigBlind;
+    result = atMost(plays ? 'correct' : close ? 'mixed' : 'mistake', big ? 'mixed' : 'correct');
+    if (result === 'mistake') explanation = `${hand} is too weak to raise, even against one opponent. ${wins}`;
+    else if (big && good) explanation = `${hand} ${plays ? 'is a raise' : 'is close'} heads-up, but ${action.to >= allInTo(view) ? 'all-in' : money(view, action.to)} is far bigger than needed. ${plays ? `${actionText(view, good)} is enough.` : 'Folding is simpler.'}`;
+    else explanation = `${hand} is ${plays ? 'a raise' : 'close between raising and folding'} on the button heads-up. ${wins}`;
+  } else if (action.type === 'fold') {
+    result = plays ? (better < HEADS_UP_OPEN.raise - 0.1 ? 'mistake' : 'mixed') : 'correct';
+    explanation = plays ? `${hand} is good enough to raise on the button heads-up. ${wins}` : `${hand} is ${close ? 'close, and folding is fine' : 'one of the few hands to fold'} heads-up. ${wins}`;
+  } else {
+    result = 'mixed';
+    explanation = plays ? `Calling is OK heads-up, but a raise with ${hand} can win the blinds right away. ${wins}` : `${hand} is ${close ? 'close' : 'weak'}: calling half a blind is cheap, but folding is simpler.`;
+  }
+  const best: GameAction = result === 'correct' ? action : plays && good ? good : { type: 'fold' };
+  return { result, basis: 'chart', best: actionText(view, best), explanation, cost: chartCost(result, spot, view.bigBlind, hand, action.type === 'call' ? 'limp' : isRaise(action) ? 'raise' : 'fold', isRaise(action) ? action.to - spot.own : 0), hand };
 }
 
 // ───────────── First in with a short stack ─────────────

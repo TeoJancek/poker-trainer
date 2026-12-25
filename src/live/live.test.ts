@@ -69,10 +69,24 @@ describe('preflop, deep', () => {
     expect(gradeOf({ ...open, hole: '7s 2d' }, CALL).result).toBe('mistake');
   });
 
-  it('plays the small blind charts on the button heads-up', () => {
+  it('opens wide on the button heads-up', () => {
     const g = gradeOf({ hole: 'Ks 9d', button: 0, players: 2, actions: '' }, raise(2.5));
     expect(g).toMatchObject({ result: 'correct', basis: 'chart' });
     expect(g.explanation).toMatch(/on the button/);
+  });
+});
+
+describe('two players left', () => {
+  const open = (hole: string): Setup => ({ hole, players: 2, button: 0, stacks: 40, actions: '', game: 'sng' });
+  it('opens far more hands on the button than the charts for a full table', () => {
+    for (const hole of ['As Ah', 'Kd 4c', 'Qs 5s', '9h 7c', 'Td 6d']) {
+      expect(gradeOf(open(hole), raise(2.5)).result, hole).toBe('correct');
+      expect(gradeOf(open(hole), FOLD).result, hole).not.toBe('correct');
+    }
+    expect(gradeOf(open('As Ah'), FOLD).result).toBe('mistake');
+    expect(gradeOf(open('7s 2d'), FOLD)).toMatchObject({ result: 'correct', best: 'Fold', cost: 0 });
+    expect(gradeOf(open('7s 2d'), raise(2.5)).result).toBe('mistake');
+    expect(gradeOf(open('Kd 4c'), raise(40)).result).toBe('mixed');
   });
 });
 
@@ -242,6 +256,8 @@ describe('any hand', () => {
         const at = `${hand.actions} → ${actionText(view, action)}: ${JSON.stringify(g)}`;
         expect(g.explanation, at).toMatch(/\S.{15,}/);
         expect(JSON.stringify(g), at).not.toMatch(/NaN|undefined|null|Infinity/);
+        expect(g.explanation, at).not.toMatch(/villain/i);
+        if (view.game === 'sng' && view.street !== 'preflop') expect(g.explanation, at).not.toMatch(/\dbb/);
         expect(g.best, at).toMatch(TEXT);
         expect(g.cost >= 0 && Number.isFinite(g.cost), at).toBe(true);
         expect(g.cost === 0, at).toBe(g.result === 'correct');

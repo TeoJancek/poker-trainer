@@ -97,7 +97,7 @@ export function preflopChances(step: PreflopStep, match: ChartMatch | null, styl
   const jam = raised && (step.allIn || step.to >= 0.6 * effective * bigBlind);
 
   if (!raises.length) {
-    const opens = chart ? resize(chartKind(chart.id, 'raise'), limpers.length ? s.raise : s.open) : fillTop(ALL, 0.1 * s.raise, PLAY_ORDER);
+    const opens = chart ? resize(chartKind(chart.id, 'raise'), limpers.length ? s.raise : s.open * (step.headsUp ? 1.55 : 1)) : fillTop(ALL, 0.1 * s.raise, PLAY_ORDER);
     if (raised) {
       if (!jam) return opens;
       if (effective > SHORT_BB) return fillTop(ALL, 0.06 * s.open, ALLIN_ORDER);

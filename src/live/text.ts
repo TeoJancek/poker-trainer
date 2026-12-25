@@ -59,3 +59,9 @@ export const atMost = (result: Result, limit: Result): Result => {
   const rank: Result[] = ['mistake', 'mixed', 'correct'];
   return rank[Math.min(rank.indexOf(result), rank.indexOf(limit))];
 };
+
+/** The postflop trainer's text for the table: its players are called "villain" and its amounts are always in big blinds. */
+export const atTheTable = (view: TableView, text: string): string => {
+  const named = text.replace(/\bvillain\b/g, 'your opponent').replace(/\bVillain\b/g, 'Your opponent');
+  return view.game === 'cash' ? named : named.replace(/(\d+(?:\.\d+)?)bb\b/g, (_, bb: string) => money(view, Number(bb) * view.bigBlind));
+};

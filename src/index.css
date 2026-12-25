@@ -1110,6 +1110,7 @@ html:has([data-storage-warning]) {
     height: calc(var(--u) * 23);
   }
   .pt-hero {
+    --plate-h: max(28px, calc(var(--u) * 9.6));
     width: calc(var(--u) * 42);
     height: calc(var(--u) * 30);
   }
@@ -1156,13 +1157,13 @@ html:has([data-storage-warning]) {
   .pt-plate {
     position: absolute;
     z-index: 2;
-    inset: calc(var(--u) * 11.6) 0 auto;
+    inset: auto 0 calc(var(--u) * 1.2);
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     gap: calc(var(--u) * 0.45);
-    height: calc(var(--u) * 10.2);
+    height: max(27px, calc(var(--u) * 10.2)); /* two lines still fit on a small table */
     padding: 0 calc(var(--u) * 1) calc(var(--u) * 1.5);
     border-radius: calc(var(--u) * 3);
     background: linear-gradient(180deg, #2a322d 0%, #1a201c 55%, #131815 100%);
@@ -1243,7 +1244,7 @@ html:has([data-storage-warning]) {
   /* What they just did */
   .pt-act {
     position: absolute;
-    bottom: calc(var(--u) * 11.7); /* just above the name */
+    bottom: calc(var(--u) * 1.5 + max(27px, var(--u) * 10.2)); /* just above the name */
     left: 50%;
     z-index: 3;
     translate: -50% 0;
@@ -1351,7 +1352,7 @@ html:has([data-storage-warning]) {
   .pt-hero .pt-plate {
     inset: auto calc(var(--u) * 2) 0;
     align-items: flex-start;
-    height: calc(var(--u) * 9.6);
+    height: var(--plate-h);
     padding: 0 0 0 calc(var(--u) * 12.6);
     background: linear-gradient(180deg, #1d4a36 0%, #123024 55%, #0c2219 100%);
   }
@@ -1378,7 +1379,7 @@ html:has([data-storage-warning]) {
   }
   .pt-hero .pt-act {
     right: calc(var(--u) * 0.4);
-    bottom: calc(var(--u) * 8.6);
+    bottom: calc(var(--plate-h) - var(--u) * 1);
     left: auto;
     translate: none;
   }
