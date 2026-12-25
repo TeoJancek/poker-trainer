@@ -16,17 +16,18 @@ import { betWeights, checkWeights, defend, type Place } from '../postflop/villai
 import { COMBO_A, COMBO_B, COMBO_CLASS, COMBO_COUNT } from './hands';
 import { preflopRanges } from './preflopRanges';
 
-/** How styles differ after the flop. `call`: how many hands continue. `raise`: how often the good ones raise.
+/** How styles differ after the flop. `call`: how many hands continue compared with a balanced player, before the river
+ *  and on it (nearly everybody folds too many rivers; measured from bots playing each other). `raise`: how often the good ones raise.
  *  `bluff`: how often weak and medium hands bet or raise, before the river and on it (people and bots bluff rivers far
  *  less than a balanced player). `trap`: how much a check says (0 = nothing, 1 = like the drills). */
-const STYLE: Record<BotStyle | 'human', { call: number; raise: number; bluff: readonly [number, number]; trap: number }> = {
-  human: { call: 1, raise: 1, bluff: [1, 0.85], trap: 1 },
-  nit: { call: 0.85, raise: 0.7, bluff: [0.25, 0.08], trap: 0.8 },
-  tag: { call: 1, raise: 1, bluff: [0.65, 0.4], trap: 1 },
-  lag: { call: 1.05, raise: 1.4, bluff: [1, 0.65], trap: 1.15 },
-  station: { call: 1.4, raise: 0.35, bluff: [0.15, 0.03], trap: 0.5 },
+const STYLE: Record<BotStyle | 'human', { call: readonly [number, number]; raise: number; bluff: readonly [number, number]; trap: number }> = {
+  human: { call: [1, 0.9], raise: 1, bluff: [1, 0.85], trap: 1 },
+  nit: { call: [0.85, 0.6], raise: 0.7, bluff: [0.25, 0.08], trap: 0.8 },
+  tag: { call: [0.98, 0.62], raise: 1, bluff: [0.65, 0.4], trap: 1 },
+  lag: { call: [1.05, 0.65], raise: 1.4, bluff: [1, 0.65], trap: 1.15 },
+  station: { call: [1.5, 1], raise: 0.35, bluff: [0.15, 0.03], trap: 0.5 },
 };
-const bluffing = (s: { bluff: readonly [number, number] }, street: PostflopStreet) => s.bluff[street === 'river' ? 1 : 0];
+const onStreet = (pair: readonly [number, number], street: PostflopStreet) => pair[street === 'river' ? 1 : 0];
 
 const FLOOR = 0.02;
 /** Combos this much rarer than the most likely ones are left out. */
@@ -142,10 +143,10 @@ export interface TableReading {
 export function styledDefence(range: RangeArrays, strength: RangeStrength, place: Place, risk: number, pot: number, style: BotStyle | null, others: number): { continues: Float64Array; raising: Float64Array } {
   const s = STYLE[style ?? 'human'];
   // With more players behind a bet, each of them has to defend less.
-  const wanted = (pot / (pot + risk)) * s.call * (others > 1 ? 0.8 : 1);
+  const wanted = (pot / (pot + risk)) * onStreet(s.call, place.street) * (others > 1 ? 0.8 : 1);
   const price = pot * (1 / clamp(wanted, 0.05, 0.97) - 1);
   const { continues, raises } = defend(range, strength, place, price, pot);
-  const bluffs = (i: number) => mix(bluffing(s, place.street), clamp((strength.equity[i] - 0.45) / 0.25, 0, 1));
+  const bluffs = (i: number) => mix(onStreet(s.bluff, place.street), clamp((strength.equity[i] - 0.45) / 0.25, 0, 1));
   const raising = raises.map((r, i) => Math.min(continues[i], r * s.raise * bluffs(i)));
   return { continues, raising };
 }
@@ -280,7 +281,7 @@ function read(view: TableView): TableReading {
       } else {
         const mine = strength(e.seat);
         const chances = betWeights(holding.arrays, mine, place, clamp(e.to / Math.max(1, before), 0.2, 2.5));
-        narrow(holding, (i) => chances[i] * mix(bluffing(s, place.street), clamp((mine.equity[i] - 0.4) / 0.25, 0, 1)));
+        narrow(holding, (i) => chances[i] * mix(onStreet(s.bluff, place.street), clamp((mine.equity[i] - 0.4) / 0.25, 0, 1)));
       }
       acted.add(e.seat);
     }

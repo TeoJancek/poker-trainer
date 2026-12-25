@@ -196,12 +196,15 @@ function facingBet(t: Table): GameAction {
   let real = equity;
   if (!noMoreBets) {
     real *= t.inPosition ? 1 : 0.93;
-    if (weak && style !== 'station') real *= 0.94;
+    // A hand that hopes to win unimproved pays for two more streets on the flop and one on the turn.
+    if (weak && style !== 'station') real *= view.street === 'flop' ? (hand.outs >= 4 ? 0.82 : 0.66) : 0.94;
     // Draws win extra when they come in and there are chips behind.
     if (hand.group === 'strongDraw' && stake > pot) real *= 1.12;
     else if (hand.outs >= 4 && stake > pot * 2) real *= 1.06;
   }
   let margin = s.callMargin + (random() - 0.5) * 0.04;
+  // On the river somebody has to look up the bluffs: the reads of a range are never exact.
+  if (river && style !== 'station' && hand.group !== 'air') margin -= style === 'nit' ? 0.03 : 0.07;
   if (style === 'nit') margin += 0.05 * Math.max(0, facing - 0.5);
   // A station calls with any piece of the board; with nothing at all it lets go more easily.
   if (style === 'station') margin = hand.group === 'air' ? -0.02 : margin - (facing <= 0.8 ? 0.05 : 0);
