@@ -1,5 +1,5 @@
 /**
- * Tiny global store backed by localStorage. React components subscribe via useAppData().
+ * Tiny global store backed by IndexedDB (see database.ts). React components subscribe via useAppData().
  */
 import { useSyncExternalStore } from 'react';
 import { evaluateBadges } from '../coach/badges';
@@ -21,20 +21,24 @@ import { getFrequencies } from '../poker/ranges';
 import { difficultyFor, ratingDelta } from '../poker/rating';
 import { getSpot, type ActionKind } from '../poker/spots';
 import { bestStreak as computeBestStreak, currentStreak } from '../poker/stats';
+import { openDatabase, type Database } from './database';
 import {
+  DATABASE_MARKER,
   LEGACY_STORAGE_KEYS,
   MAX_HISTORY,
   STORAGE_KEY,
   defaultData,
   loadFromStorage,
   pruneTrainerSessions,
+  readSavedText,
   saveToStorage,
   type StorageProblem,
+  type StorageRead,
 } from './persistence';
 import { idToCard, parseScenario } from '../postflop/scenario';
 import type { PostflopChoice, PostflopRecord, PostflopSnapshot, ScenarioAnalysis } from '../postflop/types';
 import { MAX_POSTFLOP_RECORDS, prunePostflopSessions } from './postflopData';
-import type { AppData, Settings, TrainerSnapshot } from './types';
+import { DATA_VERSION, type AppData, type Settings, type TrainerSnapshot } from './types';
 
 function openStorage(): Storage | undefined {
   try {
@@ -45,19 +49,24 @@ function openStorage(): Storage | undefined {
 }
 
 const storage = openStorage();
-const loaded = loadFromStorage(storage);
 
-// Badges you already qualify for (e.g. after migrating older data) are awarded on load.
-let state: AppData = withBadges(loaded.data);
-let problem: StorageProblem | null = loaded.problem;
-/** The stored text as this tab last read or wrote it (see saveToStorage). */
-let lastRaw: string | null = loaded.raw;
+/** Defaults until initStore() has read the saved progress (main.tsx waits for it before rendering). */
+let state: AppData = defaultData();
+let problem: StorageProblem | null = null;
+/** Where progress is saved. localStorage is only used when the browser has no IndexedDB. */
+let backend: { kind: 'none' } | { kind: 'local' } | { kind: 'database'; db: Database } = { kind: 'none' };
+/** The saved text and revision as this tab last read or wrote them. */
+let lastRaw: string | null = null;
+let lastRev: number | null = null;
+let unsaved = false;
+let saving: Promise<void> | null = null;
+const channel = typeof BroadcastChannel !== 'undefined' && typeof window !== 'undefined' ? new BroadcastChannel('streetwise') : undefined;
 const listeners = new Set<() => void>();
 
 /** Badges are re-checked on every change (cheap) and never removed. */
 function withBadges(data: AppData, now = Date.now()): AppData {
   const badges = evaluateBadges(
-    { totalHands: data.history.length, reports: data.reports, lessons: data.lessons, dailyDays: data.daily.days, today: toLocalDate(now) },
+    { totalHands: data.history.length + data.postflop.records.length, reports: data.reports, lessons: data.lessons, dailyDays: data.daily.days, today: toLocalDate(now) },
     data.badges,
     now,
   );
@@ -65,17 +74,108 @@ function withBadges(data: AppData, now = Date.now()): AppData {
 }
 
 /** Saved progress this version can't read is never overwritten: changes then only last until the app is closed. */
-const isSavingPaused = () => problem === 'newer' || problem === 'unreadable';
+const isSavingPaused = () => problem === 'newer' || problem === 'unreadable' || problem === 'unavailable';
+
+const notify = () => listeners.forEach((l) => l());
 
 function setState(next: AppData) {
   state = withBadges(next);
-  if (!isSavingPaused()) ({ problem, raw: lastRaw } = saveToStorage(storage, state, lastRaw));
-  listeners.forEach((l) => l());
+  save();
+  notify();
 }
+
+function save() {
+  if (isSavingPaused()) return;
+  if (backend.kind === 'local') ({ problem, raw: lastRaw } = saveToStorage(storage, state, lastRaw));
+  else if (backend.kind === 'database') {
+    unsaved = true;
+    saving ??= writeToDatabase(backend.db).finally(() => (saving = null));
+  }
+}
+
+/** Writes the latest state; changes made while a write is running are written together afterwards. */
+async function writeToDatabase(db: Database): Promise<void> {
+  while (unsaved && !isSavingPaused()) {
+    unsaved = false;
+    const before = problem;
+    try {
+      const written = await db.write(JSON.stringify(state), DATA_VERSION, lastRev);
+      if (written.newer) {
+        problem = 'newer';
+        lastRaw = written.newer.text;
+      } else {
+        problem = null;
+        lastRev = written.rev;
+        markDatabaseUsed();
+        channel?.postMessage('saved');
+      }
+    } catch {
+      problem = 'save-failed'; // what was saved before is still there
+    }
+    if (problem !== before) notify();
+  }
+}
+
+function markDatabaseUsed() {
+  try {
+    if (storage?.getItem(DATABASE_MARKER) === null) storage.setItem(DATABASE_MARKER, '1');
+  } catch {
+    // Full or blocked: only the "IndexedDB failed" check gets weaker.
+  }
+}
+
+function databaseWasUsed(): boolean {
+  try {
+    return storage?.getItem(DATABASE_MARKER) != null;
+  } catch {
+    return false;
+  }
+}
+
+function applyRead(read: StorageRead) {
+  problem = read.problem;
+  lastRaw = read.raw;
+  // Badges you already qualify for (e.g. after migrating older data) are awarded on load.
+  if (!problem) state = withBadges(read.data);
+}
+
+/** Load the saved progress, moving it from localStorage (version 4 and older) the first time. */
+export async function initStore(): Promise<void> {
+  try {
+    const db = await openDatabase();
+    const saved = await db.read();
+    backend = { kind: 'database', db };
+    if (saved) {
+      lastRev = saved.rev;
+      applyRead(readSavedText(saved.text));
+    } else {
+      applyRead(loadFromStorage(storage)); // the old copy stays where it is, as a backup
+      if (lastRaw !== null) save();
+    }
+    lastRaw = problem ? lastRaw : null;
+    await saving;
+  } catch {
+    if (databaseWasUsed()) {
+      problem = 'unavailable';
+    } else {
+      backend = { kind: 'local' };
+      applyRead(loadFromStorage(storage));
+    }
+  }
+  notify();
+}
+
+/** Resolves once every change so far is saved (or has failed: see getStorageProblem). */
+export async function savesSettled(): Promise<void> {
+  while (saving) await saving;
+}
+
+/** Import and reset are off while there is saved progress they would wipe without us having seen it. */
+export const canReplaceProgress = () => problem !== 'newer' && problem !== 'unavailable';
 
 /** Replace everything because the user asked to (import, reset). This may replace damaged progress, but never newer progress. */
 function replaceState(next: AppData) {
-  if (problem === 'newer') return;
+  if (!canReplaceProgress()) return;
   problem = null;
   setState(next);
 }
@@ -400,12 +500,20 @@ export function replaceAll(data: AppData): void {
 // Keep tabs in sync if the app is open twice.
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (e) => {
+    if (backend.kind !== 'local') return;
     if (e.key !== null && ![STORAGE_KEY, ...LEGACY_STORAGE_KEYS].includes(e.key)) return;
-    const next = loadFromStorage(storage);
-    problem = next.problem;
-    lastRaw = next.raw;
     // If the other tab saved something we can't read, keep showing what we have.
-    if (!problem) state = withBadges(next.data);
-    listeners.forEach((l) => l());
+    applyRead(loadFromStorage(storage));
+    notify();
   });
 }
+channel?.addEventListener('message', () => {
+  if (backend.kind !== 'database' || unsaved || saving) return;
+  void backend.db.read().then((saved) => {
+    if (!saved || unsaved || saving || saved.rev === lastRev) return;
+    lastRev = saved.rev;
+    applyRead(readSavedText(saved.text));
+    lastRaw = problem ? lastRaw : null;
+    notify();
+  }, () => {});
+});

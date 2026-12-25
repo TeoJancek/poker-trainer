@@ -63,10 +63,12 @@ import { parsePostflop, parseSound } from './postflopData';
 import { DATA_VERSION, type AppData, type Settings, type TrainerSnapshot } from './types';
 
 export const STORAGE_KEY = 'preflop-trainer:data';
+/** Set in localStorage once progress lives in IndexedDB. If IndexedDB then fails, the old localStorage copy is out of date and must not be used. */
+export const DATABASE_MARKER = 'streetwise:database';
 /** Keys used by older versions; read once and migrated (left in place as a backup). */
 export const LEGACY_STORAGE_KEYS = ['preflop-trainer:v1'];
 export const EXPORT_APP_ID = 'preflop-trainer';
-/** Older answers are dropped beyond this many so a save still fits in localStorage (a full history is ~4.5 MB; browsers allow ~5 MB). */
+/** Older answers are dropped beyond this many to keep saves quick (a full history is ~4.5 MB). */
 export const MAX_HISTORY = 20000;
 /** Saved trainer sessions kept (one per drill, most recent first). */
 export const MAX_TRAINER_SESSIONS = 6;
@@ -605,9 +607,10 @@ export function exportFileName(now = new Date()): string {
  * Why progress on this device isn't being saved:
  *   newer       — the saved progress was written by a newer version of the app
  *   unreadable  — the saved progress is damaged (or the browser refused to hand it over)
+ *   unavailable — the browser's database can't be opened right now, so the saved progress can't be seen
  *   save-failed — the last save didn't go through (storage full or unavailable)
  */
-export type StorageProblem = 'newer' | 'unreadable' | 'save-failed';
+export type StorageProblem = 'newer' | 'unreadable' | 'unavailable' | 'save-failed';
 
 export interface StorageRead {
   /** The saved progress, or defaults if there is none or it can't be used. */
@@ -617,7 +620,8 @@ export interface StorageRead {
   raw: string | null;
 }
 
-function readSavedText(raw: string): StorageRead {
+/** Read a saved text: newer or damaged progress is reported, never treated as empty. */
+export function readSavedText(raw: string): StorageRead {
   try {
     const json: unknown = JSON.parse(raw);
     if (isObject(json) && typeof json.version === 'number' && json.version > DATA_VERSION) {

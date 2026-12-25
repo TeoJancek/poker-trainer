@@ -22,7 +22,7 @@ import type { DealingMode } from '../poker/dealer';
 import { POSITIONS, type Position } from '../poker/positions';
 import { ADVANCED_SPOT_TYPES, CORE_SPOT_TYPES, SPOT_TYPES, SPOT_TYPE_LABELS, type SpotType } from '../poker/spots';
 import { parseAppData } from '../state/persistence';
-import { getAppData, getStorageProblem, getUnreadableSave, replaceAll, resetProgress, updateSettings, useAppData, useStorageProblem } from '../state/store';
+import { getAppData, getStorageProblem, getUnreadableSave, replaceAll, canReplaceProgress, resetProgress, savesSettled, updateSettings, useAppData, useStorageProblem } from '../state/store';
 
 function toggle<T>(list: T[], item: T): T[] {
   const next = list.includes(item) ? list.filter((x) => x !== item) : [...list, item];
@@ -57,8 +57,10 @@ export function SettingsScreen() {
   };
 
   /** Import and reset replace everything, but the result can still fail to save. */
-  const reportReplaced = (text: string) =>
+  const reportReplaced = async (text: string) => {
+    await savesSettled();
     setMessage(getStorageProblem() ? { ok: false, text: `${text} But it couldn’t be saved on this device.` } : { ok: true, text });
+  };
 
   const unreadableNote =
     problem === 'unreadable' ? '\n\nThe saved progress that can’t be read will be gone for good. Export a copy first if you may want to recover it.' : '';
@@ -75,7 +77,7 @@ export function SettingsScreen() {
       );
       if (!ok) return;
       replaceAll(imported);
-      reportReplaced(`Imported ${imported.history.length} hands and ${checkups} ${checkups === 1 ? 'checkup' : 'checkups'}.`);
+      await reportReplaced(`Imported ${imported.history.length} hands and ${checkups} ${checkups === 1 ? 'checkup' : 'checkups'}.`);
     } catch (err) {
       setMessage({
         ok: false,
@@ -91,7 +93,7 @@ export function SettingsScreen() {
       )
     ) {
       resetProgress();
-      reportReplaced('Progress reset.');
+      void reportReplaced('Progress reset.');
     }
   };
 
@@ -246,17 +248,19 @@ export function SettingsScreen() {
           <Button onClick={onExport} leadingIcon={<DownloadIcon />}>
             Export progress
           </Button>
-          <Button onClick={() => fileRef.current?.click()} disabled={problem === 'newer'} leadingIcon={<UploadIcon />}>
+          <Button onClick={() => fileRef.current?.click()} disabled={!canReplaceProgress()} leadingIcon={<UploadIcon />}>
             Import progress
           </Button>
-          <Button variant="danger" onClick={onReset} disabled={problem === 'newer'} leadingIcon={<TrashIcon />}>
+          <Button variant="danger" onClick={onReset} disabled={!canReplaceProgress()} leadingIcon={<TrashIcon />}>
             Reset progress
           </Button>
         </div>
         <p className="text-caption text-faint">
           {problem === 'newer'
             ? 'Import and reset are off because the progress on this device is from a newer version of the app. Reload to update.'
-            : 'Reset clears history, rating, streaks, lessons, checkups, review deck, daily drill and badges. Settings are kept.'}
+            : problem === 'unavailable'
+              ? 'Import and reset are off because your saved progress can’t be opened right now. Close the app and open it again.'
+              : 'Reset clears history, rating, streaks, lessons, checkups, review deck, daily drill and badges. Settings are kept.'}
         </p>
         <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={onImport} />
         {message && <StatusLine ok={message.ok} text={message.text} />}

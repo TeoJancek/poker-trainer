@@ -78,7 +78,7 @@ const v1Data = (settings: Record<string, unknown>) => ({
 });
 
 describe('persistence', () => {
-  it('round-trips v4 data (quiz in progress, trainer session) through export/import', () => {
+  it('round-trips current data (quiz in progress, trainer session) through export/import', () => {
     const data = sample();
     expect(parseAppData(JSON.parse(exportPayload(data)))).toEqual(data);
   });
@@ -97,7 +97,7 @@ describe('persistence', () => {
 
   it('rejects files that are not progress files', () => {
     expect(() => parseAppData([])).toThrow();
-    expect(() => parseAppData({ version: 5, history: [] })).toThrow();
+    expect(() => parseAppData({ version: 6, history: [] })).toThrow();
     expect(() => parseAppData({ version: 1 })).toThrow();
   });
 
@@ -108,7 +108,7 @@ describe('persistence', () => {
 
   it('reports saved progress it cannot use instead of treating it as empty', () => {
     const load = (raw: string) => loadFromStorage({ getItem: () => raw });
-    const newer = JSON.stringify({ version: 5, hands: 'some future shape' });
+    const newer = JSON.stringify({ version: 6, hands: 'some future shape' });
     expect(load(newer)).toEqual({ data: defaultData(), problem: 'newer', raw: newer });
     for (const raw of ['{not json', 'null', '{"version":4}', '{"version":"5","history":[]}']) {
       expect(load(raw)).toEqual({ data: defaultData(), problem: 'unreadable', raw });
@@ -133,7 +133,7 @@ describe('migration from v1', () => {
 
   it('keeps history, rating, streak and settings, and adds the new fields', () => {
     const migrated = parseAppData(v1Data(fullV1));
-    expect(migrated.version).toBe(4);
+    expect(migrated.version).toBe(5);
     expect(migrated.history).toHaveLength(1);
     expect(migrated.history[0].spotId).toBe('vsOpen:BTN:CO');
     expect(migrated.rating).toBe(1100);
@@ -155,7 +155,7 @@ describe('migration from v1', () => {
   it('reads the legacy storage key when there is no v2 data yet', () => {
     const store: Record<string, string> = { [LEGACY_STORAGE_KEYS[0]]: JSON.stringify(v1Data(fullV1)) };
     const loaded = loadFromStorage({ getItem: (k) => store[k] ?? null });
-    expect(loaded.data.version).toBe(4);
+    expect(loaded.data.version).toBe(5);
     expect(loaded.data.rating).toBe(1100);
   });
 
@@ -180,7 +180,7 @@ describe('migration from v2', () => {
 
   it('keeps lesson scores, history, rating and settings; starts with no quiz or session in progress', () => {
     const migrated = parseAppData(v2);
-    expect(migrated.version).toBe(4);
+    expect(migrated.version).toBe(5);
     expect(migrated.lessons).toEqual(v2.lessons);
     expect(migrated.history[0]).toMatchObject({ source: 'lesson', lessonId: 'rfi' });
     expect(migrated.rating).toBe(1180);
@@ -239,7 +239,7 @@ describe('migration to v4 (the coach)', () => {
 
   it('keeps history, rating, streaks, lesson scores, quiz and trainer resume state', () => {
     const m = parseAppData(JSON.parse(JSON.stringify(v3)), now);
-    expect(m.version).toBe(4);
+    expect(m.version).toBe(5);
     expect(m.history.map((r) => r.id)).toEqual(['old', 'a', 'b', 'c', 'd']);
     expect(m.rating).toBe(1234.5);
     expect(m.bestStreak).toBe(21);
@@ -307,5 +307,48 @@ describe('migration to v4 (the coach)', () => {
     expect(m.review.cards).toEqual({});
     expect(Object.keys(m.daily.days)).toEqual(['2026-12-01']);
     expect(m.badges).toEqual({ firstCheckup: 1 });
+  });
+});
+
+describe('migration to v5 (postflop)', () => {
+  const cbet = 'pf1:cbet:BTNvBB:pfr:AhKd:Qs7h2c:x';
+  const { postflop: _postflop, ...v4 } = { ...sample(), version: 4, badges: { hands100: 6 }, reports: [], review: { retired: 2, cards: { 'RFI:CO|K8o': { id: 'RFI:CO|K8o', spotId: 'RFI:CO', hand: 'K8o', step: 2, due: '2026-12-25', addedAt: 1, lapses: 1, reviews: 3 } } } };
+  const { sound: _sound, ...v4Settings } = v4.settings;
+
+  it('keeps everything in a v4 save and export file, and adds empty postflop data and default sounds', () => {
+    const saved = JSON.parse(JSON.stringify({ ...v4, settings: v4Settings }));
+    const expected = { ...v4, version: 5, settings: DEFAULT_SETTINGS, postflop: { records: [], sessions: {} } };
+    expect(parseAppData(saved)).toEqual(expected);
+    expect(parseAppData({ app: 'preflop-trainer', exportedAt: '2026-12-01', data: saved })).toEqual(expected);
+  });
+
+  it('round-trips postflop answers, sessions, review cards, daily items, quiz questions and sound settings', () => {
+    const cards: AppData['trainer'][string]['cards'] = [{ rank: 'A', suit: 'h' }, { rank: 'K', suit: 'd' }];
+    const data: AppData = {
+      ...sample(),
+      settings: { ...DEFAULT_SETTINGS, sound: { enabled: true, volume: 0.8, ui: false, game: true } },
+      postflop: {
+        records: [{ id: 'p', ts: 3, scenarioId: cbet, group: 'air', choice: 'b33', best: 'b33', result: 'correct', equity: 0.44, source: 'daily' }],
+        sessions: { k: { key: 'k', scenarioId: cbet, choice: 'check', hands: 3, score: 1.5, dealCount: 2, updatedAt: 9 } },
+      },
+      review: { retired: 0, cards: { [`${cbet}|AKo`]: { id: `${cbet}|AKo`, spotId: cbet, hand: 'AKo', step: 0, due: '2026-12-25', addedAt: 1, lapses: 0, reviews: 0 } } },
+      daily: {
+        days: {},
+        run: {
+          id: 'd', kind: 'daily', date: '2026-12-25', position: 0, finished: false, startedAt: 1, updatedAt: 1,
+          items: [{ spotId: cbet, hand: 'AKo', cards, origin: 'leak', target: 'Flop c-bets' }],
+          answers: [{ action: 'raise', choice: 'b33', result: 'correct', ratingDelta: 0, ts: 4 }],
+        },
+      },
+    };
+    expect(parseAppData(JSON.parse(exportPayload(data)))).toEqual(data);
+    const quiz = createQuizRun(getLesson('postflop-cbet')!, seededRandom(1), 3);
+    expect(parseAppData({ ...data, quizzes: { 'postflop-cbet': quiz } }).quizzes['postflop-cbet']).toEqual(quiz);
+  });
+
+  it('drops broken postflop data and clamps the volume', () => {
+    const m = parseAppData({ version: 5, history: [], settings: { sound: { volume: 7, ui: 'x' } }, postflop: { records: [{ scenarioId: cbet }, 3], sessions: { a: { key: 'a', scenarioId: 'pf1:nope' } } } });
+    expect(m.postflop).toEqual({ records: [], sessions: {} });
+    expect(m.settings.sound).toEqual({ enabled: true, volume: 1, ui: true, game: true });
   });
 });
