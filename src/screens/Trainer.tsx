@@ -8,7 +8,7 @@ import { drillForMode, isTrainingMode } from '../poker/modes';
 import { useRoute } from '../router';
 import { getAppData, useSettings } from '../state/store';
 import type { Settings } from '../state/types';
-import { TRAIN_SECTIONS, dealingForDrill, openPreflopSession, trainerKey } from '../train/train';
+import { TRAIN_SECTIONS, dealingForDrill, trainerKey } from '../train/train';
 
 /** The preflop drill a link names, if any. */
 function drillFor(params: URLSearchParams, settings: Settings): DrillConfig | undefined {
@@ -22,7 +22,7 @@ function drillFor(params: URLSearchParams, settings: Settings): DrillConfig | un
 /**
  * #/train                 → the picker, in the section you used last · ?section=postflop&pick=turn → that one
  * A link that names a preflop drill opens it:
- * #/train?resume=1        → the session you played last
+ * #/train?resume=<key>    → a session in progress
  * #/train?mode=standard   → a training mode   ·   ?type=squeeze → spot types   ·   ?spot=vsOpen:BTN:CO → one spot
  * #/train?lesson=rfi      → endless practice of a lesson's spots
  */
@@ -33,15 +33,16 @@ export function TrainerScreen() {
   const named = useMemo(() => drillFor(params, settings), [params, mode, spotTypes, positions]);
 
   if (named) return <Session key={trainerKey(named)} drill={named} />;
-  if (params.has('resume')) return <Resumed key="resume" />;
+  const resume = params.get('resume');
+  if (resume) return <Resumed key={resume} sessionKey={resume} />;
   return <TrainHub section={TRAIN_SECTIONS.find((s) => s === params.get('section'))} pick={params.get('pick')} />;
 }
 
-function Resumed() {
-  // Fixed while it's open, whatever another tab plays.
+function Resumed({ sessionKey }: { sessionKey: string }) {
+  // Looked up once, so the drill stays open when another tab ends its session.
   const [drill] = useState(() => {
-    const session = openPreflopSession(getAppData());
-    return session && (JSON.parse(session.snapshot.key) as DrillConfig);
+    const saved = Object.values(getAppData().trainer).find((s) => s.key === sessionKey);
+    return saved && (JSON.parse(saved.key) as DrillConfig);
   });
   return drill ? <Session drill={drill} /> : <TrainHub section="preflop" pick={null} />;
 }

@@ -30,7 +30,7 @@ import { POSTFLOP_DRILL_LABELS } from '../postflop/drill';
 import { POSTFLOP_DRILLS } from '../postflop/types';
 import { href } from '../router';
 import { useAppData } from '../state/store';
-import { QUICK_DRILLS, QUICK_DRILL_IDS, hubHref, openPostflopSession, openPreflopSession, type TrainSection } from '../train/train';
+import { QUICK_DRILLS, QUICK_DRILL_IDS, hubHref, openPostflopSessions, openPreflopSessions, type TrainSection } from '../train/train';
 
 const DRILL_GROUPS: { section: TrainSection; columns: string; drills: { link: string; label: string; desc: string }[] }[] = [
   {
@@ -60,7 +60,7 @@ function SectionLink({ section, session }: { section: TrainSection; session: { l
       <span className="min-w-0 flex-1">
         <span className="block text-heading text-ink">{title}</span>
         <span className={cx('mt-0.5 block text-caption leading-snug', session ? 'text-mint' : 'text-muted')}>
-          {session ? `Resume ${session.label}${session.hands ? ` · ${session.hands} ${session.hands === 1 ? 'hand' : 'hands'}` : ''}` : 'Pick a drill'}
+          {session ? `In progress: ${session.label}${session.hands ? ` · ${session.hands} ${session.hands === 1 ? 'hand' : 'hands'}` : ''}` : 'Pick a drill'}
         </span>
       </span>
       <ChevronRightIcon width={18} height={18} className="shrink-0 text-faint transition-transform duration-150 group-hover:translate-x-0.5" />
@@ -135,8 +135,8 @@ export function HomeScreen() {
               <StatTile label="Streak" value={streak} icon={BoltIcon} hint={`Best ${data.bestStreak}`} />
             </div>
             <div className="mt-5 grid gap-2.5 sm:grid-cols-2">
-              <SectionLink section="preflop" session={openPreflopSession(data)} />
-              <SectionLink section="postflop" session={openPostflopSession(data)} />
+              <SectionLink section="preflop" session={openPreflopSessions(data)[0] ?? null} />
+              <SectionLink section="postflop" session={openPostflopSessions(data)[0] ?? null} />
             </div>
           </div>
         </Card>

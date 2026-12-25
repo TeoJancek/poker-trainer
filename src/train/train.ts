@@ -126,14 +126,25 @@ function open<T extends TrainerSnapshot | PostflopSnapshot>(snapshot: T | undefi
   }
 }
 
-const latest = <T extends { updatedAt: number }>(sessions: Record<string, T>): T | undefined => Object.values(sessions).sort((a, b) => b.updatedAt - a.updatedAt)[0];
+/** Newest first. A session you only looked at counts when there's nothing else to go back to. */
+function openAll<T extends TrainerSnapshot | PostflopSnapshot>(sessions: Record<string, T>, label: (key: string) => string): OpenSession<T>[] {
+  const all = Object.values(sessions)
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .map((s) => open(s, label))
+    .filter((s) => s !== null);
+  const played = all.filter((s) => s.hands > 0);
+  return played.length ? played : all.slice(0, 1);
+}
 
 const preflopLabel = (key: string) => drillLabel(JSON.parse(key) as DrillConfig);
 const postflopLabel = (key: string) => postflopDrillLabel(JSON.parse(key) as PostflopDrillConfig);
 
-/** The session you played last in a section. */
-export const openPreflopSession = (data: AppData) => open(latest(data.trainer), preflopLabel);
-export const openPostflopSession = (data: AppData) => open(latest(data.postflop.sessions), postflopLabel);
+/** The sessions to resume in a section, the one you played last first. */
+export const openPreflopSessions = (data: AppData) => openAll(data.trainer, preflopLabel);
+export const openPostflopSessions = (data: AppData) => openAll(data.postflop.sessions, postflopLabel);
+/** Links to one of them; they show the picker once that session has ended. */
+export const preflopResumeHref = (key: string): string => href('/train', { resume: key });
+export const postflopResumeHref = (key: string): string => href('/postflop', { resume: key });
 /** The saved session of one drill. */
 export const preflopSessionOf = (data: AppData, drill: DrillConfig) => open(data.trainer[trainerKey(drill)], preflopLabel);
 export const postflopSessionOf = (data: AppData, drill: PostflopDrillConfig) => open(data.postflop.sessions[postflopKey(drill)], postflopLabel);

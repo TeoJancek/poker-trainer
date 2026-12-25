@@ -59,7 +59,7 @@ You get a spot, pick an action and get instant feedback. Play money only: there 
   - *Preflop*: a training mode, a quick drill (RFI, vs Open, BB Defense, vs 3-bet, vs Limpers, Squeeze, 4-bets, Mixed) or the Checkup.
   - *Postflop*: C-bet, Facing a c-bet, Turn, River or Mixed, and which seats are in the pot.
   - Your last choice in each section is pre-selected, but nothing is dealt until you tap **Start**. Switching sections never starts a drill.
-  - A drill you leave is kept: its section shows **Resume** with the hands and accuracy so far. *Start* begins a new session (your answers stay in your history).
+  - Drills you leave are kept (the 6 latest per section): the section shows **Resume** with the hands and accuracy so far. If the picked drill is in progress, the big button is *Resume* and *Start over* begins a new session. Your answers stay in your history either way.
   - Links from the coach (*Fix it*, *Practice this spot*, *Drill*) open exactly the drill they name.
 - **Training modes** (picked in Train → Preflop or in Settings; the last one is remembered):
   - *Beginner*: RFI and BB defense vs a single open only. You're only dealt clear-cut hands (one action ≥ 85%), and the feedback explains the basic idea in simple words.

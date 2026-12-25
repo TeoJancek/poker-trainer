@@ -1,6 +1,8 @@
 /** How the Train sections look, and the switch between them. Switching only ever opens a section's picker. */
+import { useEffect } from 'react';
 import { SegmentedControl, buttonClass } from '../../design';
 import { navigate } from '../../router';
+import { getAppData, updateSettings } from '../../state/store';
 import { TRAIN_SECTIONS, hubHref, type TrainSection } from '../../train/train';
 import { BoardIcon, CardsIcon, ChevronLeftIcon, type IconComponent } from '../icons';
 
@@ -24,6 +26,11 @@ export function SectionSwitch({ value, size, className }: { value: TrainSection;
 
 /** Above a running drill: back to its section's picker, or over to another section. Hidden on phone landscape, where height is short. */
 export function SessionBar({ section }: { section: TrainSection }) {
+  // A link can open a drill of the other section: the Train tab then goes back to that one.
+  useEffect(() => {
+    const { train } = getAppData().settings;
+    if (train.section !== section) updateSettings({ train: { ...train, section } });
+  }, [section]);
   return (
     <div className="flex items-center gap-2 pt-3 topnav:pt-5 short:hidden">
       <a href={hubHref(section)} aria-label={`Back to ${SECTION_INFO[section].title} drills`} className={buttonClass({ size: 'sm', iconOnly: true, className: 'size-11! shrink-0' })}>

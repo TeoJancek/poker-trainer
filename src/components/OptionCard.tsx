@@ -5,7 +5,7 @@ import { cx } from './theme';
 
 /**
  * One of several big choices (a radio): <OptionCard title="Standard" description="…" selected onSelect={…} />.
- * Put them in an element with role="radiogroup".
+ * Put them in an <OptionGroup>.
  */
 export function OptionCard({
   title,
@@ -29,6 +29,7 @@ export function OptionCard({
       type="button"
       role="radio"
       aria-checked={selected}
+      tabIndex={selected ? 0 : -1}
       onClick={onSelect}
       className={cx(
         'flex flex-col items-start rounded-tile border p-3.5 text-left transition-[background-color,border-color,box-shadow,scale] duration-150 ease-snappy active:scale-[0.98]',

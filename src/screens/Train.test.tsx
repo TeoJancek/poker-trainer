@@ -107,6 +107,15 @@ describe('Train sections', () => {
     expect(picked()[1]).toBe('C-bet');
   });
 
+  it('arrow keys move through the modes and quick drills as one choice', async () => {
+    const press = (key: string) => act(async () => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })));
+    button(/^Standard/)!.focus();
+    for (let i = 0; i < 3; i++) await press('ArrowRight');
+    expect([picked(), inDrill()]).toEqual([['Preflop', 'RFI'], false]);
+    await press('ArrowLeft');
+    expect(picked()).toEqual(['Preflop', 'Custom']);
+  });
+
   it('#/postflop without a drill is the picker too', async () => {
     await go('#/postflop');
     expect([heading(), inDrill()]).toEqual(['Postflop', false]);
@@ -140,12 +149,12 @@ describe('Resume', () => {
     expect(Object.values(getAppData().postflop.sessions)[0]).toEqual(postflop);
   });
 
-  it('Start begins a new session, and End forgets one but keeps its answers', async () => {
+  it('Starting over begins a new session, and End forgets one but keeps its answers', async () => {
     await tap('Start');
     await tap(/^Fold/);
     await tap('Preflop');
-    await go('#/train');
-    await tap('Start');
+    expect(button('Start')).toBeUndefined(); // Resume is the big button, so nothing is replaced by accident
+    await tap(/^Start a new Standard session/);
     expect(Object.values(getAppData().trainer)[0]).toMatchObject({ hands: 0 });
     await go('#/train');
     await tap(/^End the/);
@@ -153,10 +162,39 @@ describe('Resume', () => {
     expect(getAppData().history).toHaveLength(1);
   });
 
+  it('keeps every drill you played, and each link opens its own', async () => {
+    for (const drill of [/^RFI/, /^Squeeze/]) {
+      await go('#/train');
+      await tap(drill);
+      await tap('Start');
+      await tap(/^Fold/);
+    }
+    // Only looked at: it doesn't push the others out.
+    await go('#/train?spot=RFI:BTN');
+    await go('#/train');
+    expect(page.textContent).toContain('In progressSqueeze1 hand');
+    await tap('1 more in progress');
+    await tap(/^Resume RFI/);
+    const link = window.location.hash;
+    await go('#/train');
+    await tap(/^Resume Squeeze/);
+    await go(link);
+    expect(page.textContent).toContain('RFI');
+    expect(JSON.parse(new URLSearchParams(link.split('?')[1]).get('resume')!)).toMatchObject({ spotTypes: ['RFI'] });
+    expect(button(/^Back to Preflop drills/)).toBeDefined(); // the drill, not the picker
+  });
+
+  it('the Train tab goes back to the section of the drill you opened', async () => {
+    await go('#/postflop?drills=turn');
+    expect(inDrill()).toBe(true);
+    await go('#/train');
+    expect([heading(), inDrill()]).toEqual(['Postflop', false]);
+  });
+
   it('a resume link without a session shows the picker', async () => {
-    await go('#/train?resume=1');
+    await go('#/train?resume=gone');
     expect([heading(), inDrill()]).toEqual(['Preflop', false]);
-    await go('#/postflop?resume=1');
+    await go('#/postflop?resume=gone');
     expect([heading(), inDrill()]).toEqual(['Postflop', false]);
   });
 });

@@ -2,6 +2,7 @@
  * The latest changes, written to localStorage the moment they're made. Saving to IndexedDB takes a
  * moment, and closing the app in between would lose the last answer; the next start puts it back.
  */
+import { lessonsOpenBeforeTracks } from '../learn/tracks';
 import { applyChanges, changesBetween, parseChanges } from './changes';
 import { DATA_VERSION, type AppData } from './types';
 
@@ -41,7 +42,10 @@ export function replayJournal(storage: JournalStorage | undefined, saved: AppDat
     const behind = (savedRev ?? 0) - (typeof journal.rev === 'number' ? journal.rev : 0);
     if (behind < 0) return null; // belongs to progress that is gone
     // One behind: the save itself went through, but there may be changes after it.
-    return applyChanges(saved, parseChanges(journal), { answersOnly: behind > 1 });
+    const data = applyChanges(saved, parseChanges(journal), { answersOnly: behind > 1 });
+    if (journal.version >= 6) return data;
+    // A lesson passed just before the update to tracks had opened the next one.
+    return { ...data, openLessons: [...new Set([...data.openLessons, ...lessonsOpenBeforeTracks(data.lessons)])] };
   } catch {
     return null;
   }

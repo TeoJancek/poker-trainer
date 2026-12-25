@@ -176,7 +176,7 @@ Compare the UTG and BTN grids — same cards, very different ranges.`,
 
 Why does size matter? Bigger bets give opponents a worse price to call, but risk more when you’re wrong. Use the same size with strong hands and bluffs, so opponents can’t read your hand from your bet.
 
-The **big blind** has already put 1bb in. When it calls an open of 2.5bb it only pays 1.5bb more, which is why it can defend so many hands (lesson 5).`,
+The **big blind** has already put 1bb in. When it calls an open of 2.5bb it only pays 1.5bb more, which is why it can defend so many hands (more in “Pot odds and equity basics”).`,
     visuals: [{ kind: 'sizes', caption: 'The sizes used throughout the trainer, as “raise to” totals.' }],
     intro: {
       title: 'Quiz: Bet sizing',

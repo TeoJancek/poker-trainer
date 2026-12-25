@@ -3,14 +3,15 @@ import { Badge, Chip, SectionHeader, accuracyTone } from '../../design';
 import { POSTFLOP_DRILL_LABELS } from '../../postflop/drill';
 import { parseScenario } from '../../postflop/scenario';
 import { MATCHUPS, POSTFLOP_DRILLS, type Matchup, type PostflopDrill, type PostflopRecord } from '../../postflop/types';
-import { href, openHref } from '../../router';
+import { openHref } from '../../router';
 import { endPostflopSession, updateSettings, useAppData } from '../../state/store';
-import { openPostflopSession, postflopDrillFor, postflopHref, postflopKey, postflopSessionOf, type TrainChoices } from '../../train/train';
+import { openPostflopSessions, postflopDrillFor, postflopHref, postflopKey, postflopResumeHref, postflopSessionOf, type TrainChoices } from '../../train/train';
 import { RepeatIcon } from '../icons';
 import { OptionCard } from '../OptionCard';
+import { OptionGroup } from '../OptionGroup';
 import { MATCHUP_LABELS, POSTFLOP_DRILL_INFO, postflopAccuracy } from '../postflop/drills';
 import { CoachNote } from '../postflop/PostflopFeedback';
-import { ResumeCard, StartBar } from './parts';
+import { ResumeList, StartBar } from './parts';
 
 const MIXED = { label: 'Mixed', description: 'Flop, turn and river, shuffled.', icon: RepeatIcon };
 
@@ -52,7 +53,6 @@ export function PostflopPicker() {
   }, [records, matchups]);
 
   const config = postflopDrillFor(train);
-  const session = openPostflopSession(data);
   const same = postflopSessionOf(data, config);
   const who = config.matchups.length ? config.matchups.map((m) => MATCHUP_LABELS[m]).join(', ') : 'All matchups';
 
@@ -63,11 +63,11 @@ export function PostflopPicker() {
 
   return (
     <>
-      {session && <ResumeCard session={session} href={href('/postflop', { resume: '1' })} onEnd={() => endPostflopSession(session.snapshot.key)} />}
+      <ResumeList sessions={openPostflopSessions(data)} hrefFor={postflopResumeHref} onEnd={endPostflopSession} />
 
       <section aria-labelledby="train-streets">
         <SectionHeader id="train-streets" title="Drill" subtitle="Which decision do you want to practise?" />
-        <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-5" role="radiogroup" aria-label="Postflop drill">
+        <OptionGroup label="Postflop drill" className="grid grid-cols-2 gap-2.5 lg:grid-cols-5">
           {([...POSTFLOP_DRILLS, 'mixed'] as const).map((id) => {
             const info = id === 'mixed' ? MIXED : { ...POSTFLOP_DRILL_INFO[id], label: POSTFLOP_DRILL_LABELS[id] };
             return (
@@ -83,7 +83,7 @@ export function PostflopPicker() {
               />
             );
           })}
-        </div>
+        </OptionGroup>
       </section>
 
       <section aria-labelledby="train-who">
@@ -102,7 +102,7 @@ export function PostflopPicker() {
       <StartBar
         title={drill === 'mixed' ? MIXED.label : POSTFLOP_DRILL_LABELS[drill]}
         detail={who}
-        resume={same && same.snapshot.key !== session?.snapshot.key ? { session: same, href: postflopHref(config) } : undefined}
+        resume={same?.hands ? { session: same, href: postflopHref(config) } : undefined}
         onStart={start}
       />
     </>

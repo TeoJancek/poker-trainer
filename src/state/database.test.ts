@@ -182,6 +182,17 @@ describe('closing the app right after an answer', () => {
     expect((await savedData()).history).toHaveLength(3);
   });
 
+  it('opens the next lesson when a quiz from before the tracks was only in the journal', async () => {
+    items.set(STORAGE_KEY, v4(2));
+    let app = await openApp();
+    await app.savesSettled();
+    const lesson = { bestScore: 4, attempts: 1, lastPlayed: 1 };
+    items.set(JOURNAL_KEY, JSON.stringify({ version: 5, tab: 'old', rev: 1, parts: [], removed: {}, data: { ...JSON.parse(v4(0)), version: 5, lessons: { 'positions-grid': lesson, rfi: lesson } } }));
+    app = await openApp();
+    expect(app.getAppData().lessons).toMatchObject({ rfi: lesson });
+    expect(app.getAppData().openLessons).toEqual(['positions-grid', 'rfi', 'sizing']);
+  });
+
   it('doesn’t bring answers back after a reset, and ignores a damaged journal', async () => {
     let app = await openApp();
     app.recordAnswer(hand(1));

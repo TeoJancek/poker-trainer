@@ -2,10 +2,10 @@ import { MODE_INFO, TRAINING_MODES, type TrainingMode } from '../poker/modes';
 import { OptionCard } from './OptionCard';
 import { cx } from './theme';
 
-/** Beginner / Standard / Advanced / Custom. `value` is null when something else is picked. */
+/** Beginner / Standard / Advanced / Custom, inside an <OptionGroup>. `value` is null when something else is picked. */
 export function ModePicker({ value, onChange, className }: { value: TrainingMode | null; onChange: (mode: TrainingMode) => void; className?: string }) {
   return (
-    <div className={cx('grid grid-cols-2 gap-2.5 xl:grid-cols-4', className)} role="radiogroup" aria-label="Training mode">
+    <div className={cx('grid grid-cols-2 gap-2.5 xl:grid-cols-4', className)}>
       {TRAINING_MODES.map((mode) => (
         <OptionCard
           key={mode}

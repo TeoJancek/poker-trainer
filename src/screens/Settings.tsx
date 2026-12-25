@@ -2,6 +2,8 @@ import { useRef, useState, type ChangeEvent } from 'react';
 import { PageHeader } from '../components/AppShell';
 import { downloadProgress } from '../components/downloadProgress';
 import { ModePicker } from '../components/ModePicker';
+import type { TrainingMode } from '../poker/modes';
+import { OptionGroup } from '../components/OptionGroup';
 import { SoundSettings } from '../components/settings/SoundSettings';
 import { PlayingCard } from '../components/PlayingCard';
 import {
@@ -99,13 +101,18 @@ export function SettingsScreen() {
     }
   };
 
+  // Also selects it in Train, where a quick drill may be picked instead.
+  const pickMode = (mode: TrainingMode) => updateSettings({ mode, train: { ...settings.train, preflop: 'mode' } });
+
   return (
     <div className="space-y-5">
       <PageHeader title="Settings" />
 
       <Card className="space-y-5">
         <SectionHeader title="Training mode" subtitle="The mode that’s picked in Train." className="mb-0" />
-        <ModePicker value={settings.mode} onChange={(mode) => updateSettings({ mode })} />
+        <OptionGroup label="Training mode">
+          <ModePicker value={settings.mode} onChange={pickMode} />
+        </OptionGroup>
 
         {settings.mode === 'custom' ? (
           <>
@@ -158,7 +165,7 @@ export function SettingsScreen() {
             <button
               type="button"
               className="relative hit-44 font-semibold text-mint underline-offset-2 hover:underline"
-              onClick={() => updateSettings({ mode: 'custom' })}
+              onClick={() => pickMode('custom')}
             >
               Custom
             </button>{' '}
