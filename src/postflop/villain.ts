@@ -109,7 +109,7 @@ export function defend(range: RangeArrays, strength: RangeStrength, place: Place
 }
 
 /** Per combo: how likely a bet of `size` (fraction of the pot) is, relative to the other combos. */
-function betWeights(range: RangeArrays, strength: RangeStrength, place: Place, size: number): Float64Array {
+export function betWeights(range: RangeArrays, strength: RangeStrength, place: Place, size: number): Float64Array {
   const { street } = place;
   const called = defenceFrequency(place, size, 1, 1 - strength.average);
   const bar = 1 - called / 2 - VALUE_DISCOUNT[street];
@@ -133,7 +133,7 @@ function betWeights(range: RangeArrays, strength: RangeStrength, place: Place, s
 }
 
 /** Per combo: how often it checks when it could have bet. */
-function checkWeights(range: RangeArrays, strength: RangeStrength, place: Place): Float64Array {
+export function checkWeights(range: RangeArrays, strength: RangeStrength, place: Place): Float64Array {
   const bets = betWeights(range, strength, place, 0.5);
   return Float64Array.from(bets, (b) => 1 - 0.7 * b);
 }

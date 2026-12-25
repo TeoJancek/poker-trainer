@@ -7,6 +7,8 @@ interface Context {
   hand: HandReading;
   texture: BoardTexture;
   numbers: Numbers;
+  /** The real size of the bet as a fraction of the pot, when it isn't exactly the option's. */
+  betSize?: number;
 }
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
@@ -177,7 +179,7 @@ function explainCheck(o: OptionNumbers, ctx: Context): string {
 function explainBet(o: OptionNumbers, ctx: Context): string {
   const { hand, texture, numbers } = ctx;
   const { equity, best } = numbers;
-  const size = SIZE[o.choice]!;
+  const size = ctx.betSize ?? SIZE[o.choice]!;
   const folds = o.foldFrequency!;
   const called = o.equityWhenCalled!;
   const last = river(ctx);
