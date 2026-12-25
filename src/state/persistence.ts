@@ -19,6 +19,8 @@
  *       old key as a backup.
  *   6 — lesson tracks and the Train hub: openLessons (from older versions: every lesson that was open
  *       then), settings.train (what's picked on the Train screen).
+ *   7 — play mode: play (sessions in progress, the last hands with their grades, results), settings.play;
+ *       history.source and postflop answers gain "play". Everything else is unchanged from 6.
  */
 import { addDays, isLocalDate, toLocalDate } from '../coach/dates';
 import { reviewCardId } from '../coach/review';
@@ -61,8 +63,10 @@ import { START_RATING } from '../poker/rating';
 import { ACTION_KINDS, CORE_SPOT_TYPES, SPOT_TYPES, getSpot, type SpotType } from '../poker/spots';
 import { isScenarioId } from '../postflop/scenario';
 import { POSTFLOP_CHOICES } from '../postflop/types';
+import { DEFAULT_PLAY_SETTINGS } from '../play/types';
 import { DEFAULT_SOUND_SETTINGS } from '../sound/types';
 import { DEFAULT_TRAIN_CHOICES, parseTrainChoices } from '../train/train';
+import { emptyPlay, parsePlay, parsePlaySettings } from './playData';
 import { parsePostflop, parseSound } from './postflopData';
 import { DATA_VERSION, type AppData, type Settings, type TrainerSnapshot } from './types';
 
@@ -90,6 +94,7 @@ export const DEFAULT_SETTINGS: Settings = {
   unlockAllLessons: false,
   sound: DEFAULT_SOUND_SETTINGS,
   train: DEFAULT_TRAIN_CHOICES,
+  play: DEFAULT_PLAY_SETTINGS,
 };
 
 export function defaultData(): AppData {
@@ -108,6 +113,7 @@ export function defaultData(): AppData {
     badges: {},
     postflop: { records: [], sessions: {} },
     openLessons: [],
+    play: emptyPlay(),
   };
 }
 
@@ -143,6 +149,7 @@ function parseSettings(raw: unknown, version: number): Settings {
     unlockAllLessons: typeof raw.unlockAllLessons === 'boolean' ? raw.unlockAllLessons : DEFAULT_SETTINGS.unlockAllLessons,
     sound: parseSound(raw.sound),
     train: parseTrainChoices(raw.train),
+    play: parsePlaySettings(raw.play),
   };
 }
 
@@ -574,7 +581,7 @@ export function parseAppData(raw: unknown, now: number = Date.now()): AppData {
   if (!isObject(raw)) throw new Error('Not a progress file.');
   const data = isObject(raw.data) && raw.app === EXPORT_APP_ID ? raw.data : raw;
   const version = data.version;
-  if (version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5 && version !== 6) throw new Error(`Unsupported progress version: ${String(version)}`);
+  if (version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5 && version !== 6 && version !== 7) throw new Error(`Unsupported progress version: ${String(version)}`);
   if (!Array.isArray(data.history)) throw new Error('Progress file has no history.');
   const history = data.history.map(parseRecord).filter((r): r is HistoryRecord => r !== null).slice(-MAX_HISTORY);
   const lessons = version >= 2 ? parseLessons(data.lessons) : {};
@@ -593,6 +600,7 @@ export function parseAppData(raw: unknown, now: number = Date.now()): AppData {
     badges: version >= 4 ? parseBadges(data.badges) : {},
     postflop: parsePostflop(data.postflop),
     openLessons: version >= 6 ? (Array.isArray(data.openLessons) ? data.openLessons.filter(isLessonId) : []) : lessonsOpenBeforeTracks(lessons),
+    play: parsePlay(data.play),
   };
   if (version >= 4) {
     const checkup = parseCheckupRun(data.checkup);

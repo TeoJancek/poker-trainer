@@ -3,7 +3,7 @@
  */
 import { useSyncExternalStore } from 'react';
 import { evaluateBadges } from '../coach/badges';
-import { answerCheckupRun, createCheckupRun, currentCheckupItem, isCheckupComplete } from '../coach/checkup';
+import { answerCheckupRun, createCheckupRun, currentCheckupItem, isCheckupCandidate, isCheckupComplete } from '../coach/checkup';
 import { buildDailyRun, dailySummary, isDailyStale } from '../coach/daily';
 import { toLocalDate } from '../coach/dates';
 import { advanceDeckRun, answerDeckRun, deckScore, finishDeckRun, isDeckAnswered } from '../coach/deckRun';
@@ -13,6 +13,9 @@ import { MAX_REPORTS, type CheckupKind, type CheckupScope, type DeckRun, type Lo
 import { getLesson } from '../learn/lessons';
 import { recordQuiz } from '../learn/progress';
 import { advanceRun, answerRun, createQuizRun, finishRun, runScore, type QuizAnswer } from '../learn/quiz';
+import { cryptoRandom } from '../engine/deck';
+import { buyChips, canDeal, cashResult, dealHand, finishHand, newCash, newSng, sngResult } from '../play/session';
+import { MAX_HANDS, MAX_SESSION_LOG, type Decision, type HandRecord, type PlayGame, type PlaySession } from '../play/types';
 import { closeness } from '../poker/dealer';
 import { grade, type Result } from '../poker/grading';
 import type { HistoryRecord, HistorySource } from '../poker/history';
@@ -408,6 +411,84 @@ export function answerPostflopQuiz(lessonId: string, analysis: ScenarioAnalysis,
   const next = answerRun(run, { result: record.result, postflopChoice: choice });
   if (next === run) return; // already answered
   setState({ ...withPostflopAnswer(state, record), quizzes: { ...state.quizzes, [lessonId]: next } });
+}
+
+// ───────────── Play mode ─────────────
+
+const withSession = (data: AppData, session: PlaySession): AppData => ({ ...data, play: { ...data.play, [session.game]: session } });
+
+/** Sit down at a new table. A cash session in progress is booked first; an unfinished Sit & Go is dropped. */
+export function startPlay(game: PlayGame): void {
+  leavePlay(game);
+  const now = Date.now();
+  setState(withSession(state, game === 'cash' ? newCash(newId(), now, cryptoRandom) : newSng(newId(), now, cryptoRandom)));
+}
+
+/** Deal the next hand. Does nothing while one is in progress or when hero has no chips. */
+export function dealPlayHand(game: PlayGame): void {
+  const session = state.play[game];
+  if (session && canDeal(session)) setState(withSession(state, dealHand(session, newId(), Date.now())));
+}
+
+/** Save how far the hand in progress is. Only needed when hero is asked something: the bots play the same again. */
+export function savePlayHand(hand: HandRecord): void {
+  const session = state.play[hand.game];
+  if (session?.hand?.id === hand.id) setState(withSession(state, { ...session, hand, updatedAt: Date.now() }));
+}
+
+/** One graded decision counts like other training, unless it was an obvious hand played well. */
+function withPlayDecision(data: AppData, { grade: g }: Decision, now: number): AppData {
+  const t = g.training;
+  if (t?.kind === 'preflop') {
+    const spot = getSpot(t.spotId);
+    const graded = gradeAnswer(t.spotId, t.hand, t.action, { source: 'play' }, now);
+    if (!spot || !graded || (graded.result !== 'mistake' && !isCheckupCandidate(spot, t.hand))) return data;
+    return withAnswer(data, graded.record);
+  }
+  if (t?.kind === 'postflop') {
+    const { kind: _kind, ...answer } = t;
+    return withPostflopAnswer(data, { id: newId(), ts: now, source: 'play', ...answer, equity: Math.round(t.equity * 100) / 100 });
+  }
+  return data;
+}
+
+/**
+ * Book a hand that is over: chips move, the hand goes into the review and its decisions into the coach,
+ * all in one save. `hand` holds every action and grade. Returns false when it isn't the hand in progress or isn't over.
+ */
+export function finishPlayHand(hand: HandRecord): boolean {
+  const session = state.play[hand.game];
+  if (session?.hand?.id !== hand.id) return false;
+  const now = Date.now();
+  const done = finishHand({ ...session, hand }, now, cryptoRandom);
+  if (!done) return false;
+  let next = withSession(state, done.session);
+  for (const decision of done.hand.decisions) next = withPlayDecision(next, decision, now);
+  const result = done.session.game === 'sng' ? sngResult(done.session, now) : null;
+  setState({
+    ...next,
+    play: {
+      ...next.play,
+      hands: [...next.play.hands, done.hand].slice(-MAX_HANDS),
+      sngLog: result ? [...next.play.sngLog, result].slice(-MAX_SESSION_LOG) : next.play.sngLog,
+    },
+  });
+  return true;
+}
+
+/** Cash: back to 100bb between hands. */
+export function buyPlayChips(): void {
+  const { cash } = state.play;
+  if (cash) setState(withSession(state, buyChips(cash, Date.now())));
+}
+
+/** Leave the table. A cash session with hands goes into the results; its hands stay in the review. */
+export function leavePlay(game: PlayGame): void {
+  const session = state.play[game];
+  if (!session) return;
+  const { [game]: _left, ...play } = state.play;
+  const result = session.game === 'cash' && session.hands > 0 ? cashResult(session, Date.now()) : null;
+  setState({ ...state, play: { ...play, cashLog: result ? [...play.cashLog, result].slice(-MAX_SESSION_LOG) : play.cashLog } });
 }
 
 // ───────────── Lesson quizzes ─────────────

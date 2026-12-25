@@ -172,7 +172,7 @@ export interface PostflopRecord {
   /** Rounded to 0.01. */
   equity: number;
   /** Same meaning as HistoryRecord.source; unset = the postflop trainer. */
-  source?: 'lesson' | 'review' | 'daily';
+  source?: 'lesson' | 'review' | 'daily' | 'play';
   lessonId?: string;
 }
 

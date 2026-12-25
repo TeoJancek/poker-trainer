@@ -7,6 +7,7 @@ import type { HistoryRecord } from '../poker/history';
 import type { TrainingMode } from '../poker/modes';
 import type { Position } from '../poker/positions';
 import type { ActionKind, SpotType } from '../poker/spots';
+import type { PlayData, PlaySettings } from '../play/types';
 import type { PostflopData } from '../postflop/types';
 import type { SoundSettings } from '../sound/types';
 import type { TrainChoices } from '../train/train';
@@ -26,9 +27,10 @@ export interface Settings {
   sound: SoundSettings;
   /** What's picked on the Train screen. */
   train: TrainChoices;
+  play: PlaySettings;
 }
 
-export const DATA_VERSION = 6;
+export const DATA_VERSION = 7;
 
 /** A trainer session, saved so it survives visiting another tab or reloading. One per drill. */
 export interface TrainerSnapshot {
@@ -79,4 +81,7 @@ export interface AppData {
   // ── v6: lesson tracks ──
   /** Lessons that were already open before there were tracks; they stay open whatever their track needs. */
   openLessons: string[];
+  // ── v7: play mode ──
+  /** Sessions against bots, the last hands with their grades, and the results. */
+  play: PlayData;
 }

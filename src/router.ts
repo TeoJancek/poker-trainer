@@ -7,6 +7,8 @@ export type RoutePath =
   | '/'
   | '/train' // the picker (?section=&pick=), or a preflop drill (see screens/Trainer.tsx)
   | '/postflop' // a postflop drill: ?drills=&matchups=&roles=&groups=&facing=&label= (see postflop/drill.ts)
+  | '/play' // ?game=cash|sng: the table against bots
+  | '/hands' // hand review: ?game=, ?session=<id>, ?id=<hand>
   | '/learn'
   | '/glossary'
   | '/ranges'
@@ -25,7 +27,7 @@ export interface Route {
   params: URLSearchParams;
 }
 
-const PATHS: RoutePath[] = ['/', '/train', '/postflop', '/learn', '/glossary', '/ranges', '/stats', '/settings', '/checkup', '/report', '/review', '/daily', '/progress', '/design'];
+const PATHS: RoutePath[] = ['/', '/train', '/postflop', '/play', '/hands', '/learn', '/glossary', '/ranges', '/stats', '/settings', '/checkup', '/report', '/review', '/daily', '/progress', '/design'];
 
 function readHash(): string {
   return window.location.hash.replace(/^#/, '') || '/';

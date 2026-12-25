@@ -8,11 +8,12 @@ import { drillLabel, drillToParams, type DrillConfig } from '../poker/drill';
 import { SPOT_TYPES, type SpotType } from '../poker/spots';
 import { postflopDrillLabel, postflopDrillToParams } from '../postflop/drill';
 import { MATCHUPS, POSTFLOP_DRILLS, type Matchup, type PostflopDrill, type PostflopDrillConfig, type PostflopSnapshot } from '../postflop/types';
+import { PLAY_GAMES, type PlayGame } from '../play/types';
 import { href } from '../router';
 import type { AppData, Settings, TrainerSnapshot } from '../state/types';
 
 /** In the order they're shown. */
-export const TRAIN_SECTIONS = ['preflop', 'postflop'] as const;
+export const TRAIN_SECTIONS = ['preflop', 'postflop', 'play'] as const;
 export type TrainSection = (typeof TRAIN_SECTIONS)[number];
 
 export const QUICK_DRILLS = {
@@ -35,9 +36,10 @@ export interface TrainChoices {
   /** 'mode' = the training mode in `settings.mode`. */
   preflop: 'mode' | QuickDrill;
   postflop: { drill: PostflopDrill | 'mixed'; matchups: Matchup[] };
+  play: PlayGame;
 }
 
-export const DEFAULT_TRAIN_CHOICES: TrainChoices = { section: 'preflop', preflop: 'mode', postflop: { drill: 'mixed', matchups: [] } };
+export const DEFAULT_TRAIN_CHOICES: TrainChoices = { section: 'preflop', preflop: 'mode', postflop: { drill: 'mixed', matchups: [] }, play: 'cash' };
 
 const oneOf = <T extends string>(list: readonly T[], v: unknown): v is T => (list as readonly unknown[]).includes(v);
 
@@ -53,18 +55,20 @@ export function parseTrainChoices(raw: unknown): TrainChoices {
       drill: oneOf(POSTFLOP_DRILLS, post.drill) ? post.drill : d.postflop.drill,
       matchups: Array.isArray(post.matchups) ? MATCHUPS.filter((m) => (post.matchups as unknown[]).includes(m)) : [],
     },
+    play: oneOf(PLAY_GAMES, r.play) ? r.play : d.play,
   };
 }
 
 // ───────────── Links ─────────────
 
 /** The picker of a section. `pick` pre-selects a drill there without starting it. */
-export const hubHref = (section: TrainSection, pick?: QuickDrill | PostflopDrill | 'mixed'): string => href('/train', { section, ...(pick ? { pick } : {}) });
+export const hubHref = (section: TrainSection, pick?: QuickDrill | PostflopDrill | 'mixed' | PlayGame): string => href('/train', { section, ...(pick ? { pick } : {}) });
 
 /** What `pick` in a hub link selects, or null when the section doesn't know it. */
 export function pickedChoices(choices: TrainChoices, section: TrainSection, pick: string | null): TrainChoices | null {
   if (section === 'preflop' && oneOf(QUICK_DRILL_IDS, pick)) return { ...choices, section, preflop: pick };
   if (section === 'postflop' && (pick === 'mixed' || oneOf(POSTFLOP_DRILLS, pick))) return { ...choices, section, postflop: { ...choices.postflop, drill: pick } };
+  if (section === 'play' && oneOf(PLAY_GAMES, pick)) return { ...choices, section, play: pick };
   return null;
 }
 
@@ -101,6 +105,11 @@ export function postflopHref(drill: PostflopDrillConfig): string {
   const params = postflopDrillToParams(drill);
   return href('/postflop', Object.keys(params).length > 0 ? params : { start: '1' });
 }
+
+// ───────────── Play ─────────────
+
+/** The table: opens the session in progress, or starts one. */
+export const playHref = (game: PlayGame): string => href('/play', { game });
 
 // ───────────── Sessions in progress ─────────────
 

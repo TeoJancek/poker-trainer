@@ -3,6 +3,7 @@ import { IconBadge } from '../../design';
 import { navigate } from '../../router';
 import { updateSettings, useSettings } from '../../state/store';
 import { pickedChoices, type TrainSection } from '../../train/train';
+import { PlayPicker } from './PlayPicker';
 import { PostflopPicker } from './PostflopPicker';
 import { PreflopPicker } from './PreflopPicker';
 import { SECTION_INFO, SectionSwitch } from './sections';
@@ -33,7 +34,7 @@ export function TrainHub({ section: asked, pick }: { section?: TrainSection; pic
         </div>
         <p className="mt-2.5 max-w-2xl text-body text-muted">{description}</p>
       </header>
-      {section === 'preflop' ? <PreflopPicker /> : <PostflopPicker />}
+      {section === 'preflop' ? <PreflopPicker /> : section === 'postflop' ? <PostflopPicker /> : <PlayPicker />}
     </div>
   );
 }

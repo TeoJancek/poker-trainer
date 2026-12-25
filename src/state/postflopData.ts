@@ -36,7 +36,7 @@ function parseRecord(raw: unknown): PostflopRecord | null {
     result: raw.result,
     equity: Math.min(1, count(raw.equity)),
   };
-  if (includes(['lesson', 'review', 'daily'] as const, raw.source)) r.source = raw.source;
+  if (includes(['lesson', 'review', 'daily', 'play'] as const, raw.source)) r.source = raw.source;
   if (typeof raw.lessonId === 'string') r.lessonId = raw.lessonId;
   return r;
 }

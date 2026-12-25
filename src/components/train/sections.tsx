@@ -4,11 +4,12 @@ import { SegmentedControl, buttonClass } from '../../design';
 import { navigate } from '../../router';
 import { getAppData, updateSettings } from '../../state/store';
 import { TRAIN_SECTIONS, hubHref, type TrainSection } from '../../train/train';
-import { BoardIcon, CardsIcon, ChevronLeftIcon, type IconComponent } from '../icons';
+import { BoardIcon, CardsIcon, ChipsIcon, ChevronLeftIcon, type IconComponent } from '../icons';
 
 export const SECTION_INFO: Record<TrainSection, { title: string; description: string; icon: IconComponent }> = {
   preflop: { title: 'Preflop', description: 'Two cards, one decision: fold, call or raise. Instant feedback on every hand.', icon: CardsIcon },
   postflop: { title: 'Postflop', description: 'Flop, turn and river in heads-up pots, 100bb deep. A coach grades every option.', icon: BoardIcon },
+  play: { title: 'Play', description: 'Whole hands against bots with their own styles. Play money, with a coach who grades every decision.', icon: ChipsIcon },
 };
 
 export function SectionSwitch({ value, size, className }: { value: TrainSection; size?: 'sm' | 'md'; className?: string }) {
