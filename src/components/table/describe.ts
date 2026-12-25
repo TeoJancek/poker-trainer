@@ -19,7 +19,8 @@ export function describeTable(model: TableModel): string {
       .filter(Boolean)
       .join(', ');
     if (s.folded) return `${who}: folded`;
-    const action = [s.action?.toLowerCase(), s.bet > 0 ? `${s.action ? '' : 'bet '}${amount(s.bet)}` : ''].filter(Boolean).join(' ');
+    // "Raise 220" already says how much.
+    const action = [s.action?.toLowerCase(), s.bet > 0 && !/\d/.test(s.action ?? '') ? `${s.action ? '' : 'bet '}${amount(s.bet)}` : ''].filter(Boolean).join(' ');
     return `${who}: ${action ? `${action}, ` : ''}${s.stack > 0 ? `${amount(s.stack)} behind` : 'all-in'}${s.active ? ', to act' : ''}`;
   };
   const parts = [`Pot ${amount(model.pot)}${model.totalPot !== undefined ? `, ${amount(model.totalPot)} with bets` : ''}`];

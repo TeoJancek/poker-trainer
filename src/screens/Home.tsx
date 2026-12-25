@@ -1,5 +1,6 @@
 import { Logo } from '../components/AppShell';
 import { TodayStatus } from '../components/home/StatusCards';
+import { openPlaySessions } from '../components/play/sessions';
 import { SECTION_INFO } from '../components/train/sections';
 import { POSTFLOP_DRILL_INFO } from '../components/postflop/drills';
 import { cx } from '../components/theme';
@@ -49,7 +50,7 @@ const DRILL_GROUPS: { section: TrainSection; columns: string; drills: { link: st
 ];
 
 /** Opens a Train section, and says what is still running there. */
-function SectionLink({ section, session }: { section: TrainSection; session: { label: string; hands: number } | null }) {
+function SectionLink({ section, session, idle = 'Pick a drill' }: { section: TrainSection; session: { label: string; hands: number } | null; idle?: string }) {
   const { icon, title } = SECTION_INFO[section];
   return (
     <a
@@ -60,7 +61,7 @@ function SectionLink({ section, session }: { section: TrainSection; session: { l
       <span className="min-w-0 flex-1">
         <span className="block text-heading text-ink">{title}</span>
         <span className={cx('mt-0.5 block text-caption leading-snug', session ? 'text-mint' : 'text-muted')}>
-          {session ? `In progress: ${session.label}${session.hands ? ` · ${session.hands} ${session.hands === 1 ? 'hand' : 'hands'}` : ''}` : 'Pick a drill'}
+          {session ? `In progress: ${session.label}${session.hands ? ` · ${session.hands} ${session.hands === 1 ? 'hand' : 'hands'}` : ''}` : idle}
         </span>
       </span>
       <ChevronRightIcon width={18} height={18} className="shrink-0 text-faint transition-transform duration-150 group-hover:translate-x-0.5" />
@@ -121,7 +122,7 @@ export function HomeScreen() {
         <Card padding="lg" className="relative overflow-hidden animate-slide-up" style={stagger(3, 60)}>
           <div aria-hidden="true" className="pointer-events-none absolute -top-24 -right-20 size-72 rounded-full bg-[radial-gradient(circle,rgb(62_230_168/0.14),transparent_65%)]" />
           <div className="relative">
-            <SectionHeader id="home-training" title="Training" variant="heading" subtitle="Endless preflop hands with instant feedback, or postflop drills with a coach." />
+            <SectionHeader id="home-training" title="Training" variant="heading" subtitle="Drills for one decision at a time, or whole hands against bots. A coach grades both." />
             {/* Three in a row; at large text sizes they wrap (2 + 1 full width) instead of truncating. */}
             <div className="flex flex-wrap gap-2.5 [&>*]:min-w-0 [&>*]:flex-[1_1_6rem]">
               <StatTile label="Rating" value={Math.round(data.rating)} icon={TrophyIcon} tone="mint" />
@@ -134,9 +135,10 @@ export function HomeScreen() {
               />
               <StatTile label="Streak" value={streak} icon={BoltIcon} hint={`Best ${data.bestStreak}`} />
             </div>
-            <div className="mt-5 grid gap-2.5 sm:grid-cols-2">
+            <div className="mt-5 grid gap-2.5 sm:grid-cols-2 [&>:last-child]:sm:col-span-2">
               <SectionLink section="preflop" session={openPreflopSessions(data)[0] ?? null} />
               <SectionLink section="postflop" session={openPostflopSessions(data)[0] ?? null} />
+              <SectionLink section="play" session={openPlaySessions(data)[0] ?? null} idle="Cash game or Sit & Go against bots" />
             </div>
           </div>
         </Card>

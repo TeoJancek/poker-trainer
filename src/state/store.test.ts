@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { HistoryRecord } from '../poker/history';
 import { STORAGE_KEY, defaultData } from './persistence';
+import { DATA_VERSION } from './types';
 
 const hand = (i: number): HistoryRecord => ({
   id: `h${i}`,
@@ -62,7 +63,7 @@ describe('normal saving', () => {
 });
 
 describe('progress from a newer version', () => {
-  const newer = save(7, 20_000);
+  const newer = save(DATA_VERSION + 1, 20_000);
 
   it('is never overwritten by playing, importing or resetting', async () => {
     const app = await openApp(newer);

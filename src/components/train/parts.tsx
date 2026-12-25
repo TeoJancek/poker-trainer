@@ -1,30 +1,36 @@
 /** Shared pieces of the Train pickers: the sessions in progress, and the Start bar. */
 import { useState } from 'react';
 import { Button, Card, ChevronDownIcon, IconBadge, LinkButton, PlayTriangleIcon, RefreshIcon, XIcon, cx } from '../../design';
-import type { PostflopSnapshot } from '../../postflop/types';
-import type { TrainerSnapshot } from '../../state/types';
-import type { OpenSession } from '../../train/train';
 
-type Session = OpenSession<TrainerSnapshot | PostflopSnapshot>;
+/** A drill in progress (OpenSession), or a table against bots, which says itself how it's going. */
+interface Session {
+  snapshot: { key: string };
+  label: string;
+  hands: number;
+  accuracy?: number | null;
+  detail?: string;
+}
 
 const plural = (n: number) => `${n} ${n === 1 ? 'hand' : 'hands'}`;
 
 /** "12 hands · 83%", or that the first hand is waiting. */
-const tally = ({ hands, accuracy }: Session) => (accuracy === null ? 'Your first hand is waiting' : `${plural(hands)} · ${accuracy}%`);
+const tally = ({ hands, accuracy, detail }: Session) => detail ?? (accuracy == null ? 'Your first hand is waiting' : `${plural(hands)} · ${accuracy}%`);
 
 interface ResumeListProps {
   sessions: Session[];
   hrefFor: (key: string) => string;
-  onEnd: (key: string) => void;
+  /** Without it a session can't be ended from here. */
+  onEnd?: (key: string) => void;
+  label?: string;
 }
 
 /** The drills in progress: the last one, and the others behind "2 more in progress". */
-export function ResumeList({ sessions, hrefFor, onEnd }: ResumeListProps) {
+export function ResumeList({ sessions, hrefFor, onEnd, label = 'Drills in progress' }: ResumeListProps) {
   const [expanded, setExpanded] = useState(false);
   if (sessions.length === 0) return null;
   const others = sessions.length - 1;
   return (
-    <Card tone="accent" aria-label="Drills in progress" className="animate-slide-up">
+    <Card tone="accent" aria-label={label} className="animate-slide-up">
       <ul className="space-y-3">
         {(expanded ? sessions : sessions.slice(0, 1)).map((s) => (
           <li key={s.snapshot.key} className="flex items-center gap-3">
@@ -37,9 +43,11 @@ export function ResumeList({ sessions, hrefFor, onEnd }: ResumeListProps) {
             <LinkButton href={hrefFor(s.snapshot.key)} size="md" aria-label={`Resume ${s.label}`} className="shrink-0 border-mint/40 bg-mint/15 text-mint can-hover:hover:bg-mint/25">
               Resume
             </LinkButton>
-            <Button variant="ghost" size="sm" iconOnly aria-label={`End the ${s.label} session. Your answers are kept.`} onClick={() => onEnd(s.snapshot.key)} className="-mr-2 shrink-0">
-              <XIcon width={18} height={18} />
-            </Button>
+            {onEnd && (
+              <Button variant="ghost" size="sm" iconOnly aria-label={`End the ${s.label} session. Your answers are kept.`} onClick={() => onEnd(s.snapshot.key)} className="-mr-2 shrink-0">
+                <XIcon width={18} height={18} />
+              </Button>
+            )}
           </li>
         ))}
       </ul>

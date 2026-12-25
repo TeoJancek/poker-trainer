@@ -71,7 +71,7 @@ function StatusCard({
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
           {icon && <IconBadge icon={icon} tone={tone} size="sm" />}
-          <h2 className="eyebrow truncate text-muted">{title}</h2>
+          <h2 className="eyebrow truncate max-[359px]:tracking-normal max-[359px]:text-[11px] text-muted">{title}</h2>
         </div>
         {trailing}
       </div>

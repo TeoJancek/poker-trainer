@@ -7,6 +7,7 @@
 import { MAX_REPORTS } from '../coach/types';
 import { MAX_HISTORY, defaultData, parseAppData, pruneTrainerSessions } from './persistence';
 import { MAX_POSTFLOP_RECORDS, prunePostflopSessions } from './postflopData';
+import { MAX_HANDS, MAX_SESSION_LOG, type PlayData } from '../play/types';
 import type { AppData } from './types';
 
 /** Everything that is stored by key: changed entry by entry. */
@@ -23,9 +24,9 @@ type EntryMaps = ReturnType<typeof entries>;
 const MAPS = ['lessons', 'quizzes', 'trainer', 'badges', 'cards', 'days', 'sessions'] as const satisfies readonly (keyof EntryMaps)[];
 
 /** Everything that is replaced as a whole. */
-const PARTS = ['settings', 'checkup', 'reviewRun', 'dailyRun'] as const;
+const PARTS = ['settings', 'checkup', 'reviewRun', 'dailyRun', 'cash', 'sng'] as const;
 type Part = (typeof PARTS)[number];
-const part = (d: AppData, p: Part): unknown => (p === 'dailyRun' ? d.daily.run : d[p]);
+const part = (d: AppData, p: Part): unknown => (p === 'dailyRun' ? d.daily.run : p === 'cash' || p === 'sng' ? d.play[p] : d[p]);
 
 export interface Changes {
   /** Holds only what is new or changed; the rest is empty. */
@@ -34,8 +35,8 @@ export interface Changes {
   removed: Partial<Record<keyof EntryMaps, string[]>>;
 }
 
-function compose(from: AppData, maps: EntryMaps, parts: Record<Part, unknown>, rest: Partial<AppData> & { records: AppData['postflop']['records']; retired: number }): AppData {
-  const { records, retired, ...fields } = rest;
+function compose(from: AppData, maps: EntryMaps, parts: Record<Part, unknown>, rest: Partial<AppData> & { records: AppData['postflop']['records']; retired: number; played: Pick<PlayData, 'hands' | 'cashLog' | 'sngLog'> }): AppData {
+  const { records, retired, played, ...fields } = rest;
   const { checkup: _checkup, reviewRun: _reviewRun, ...base } = from;
   return {
     ...base,
@@ -50,6 +51,7 @@ function compose(from: AppData, maps: EntryMaps, parts: Record<Part, unknown>, r
     review: { cards: maps.cards, retired },
     daily: { days: maps.days, ...(parts.dailyRun ? { run: parts.dailyRun as AppData['daily']['run'] } : {}) },
     postflop: { records, sessions: prunePostflopSessions(Object.values(maps.sessions)) },
+    play: { ...played, ...(parts.cash ? { cash: parts.cash as PlayData['cash'] } : {}), ...(parts.sng ? { sng: parts.sng as PlayData['sng'] } : {}) },
   };
 }
 
@@ -83,6 +85,11 @@ export function changesBetween(before: AppData, after: AppData): Changes {
     bestStreak: after.bestStreak,
     rating: after.rating,
     retired: 0,
+    played: {
+      hands: added(before.play.hands, after.play.hands),
+      cashLog: added(before.play.cashLog, after.play.cashLog),
+      sngLog: added(before.play.sngLog, after.play.sngLog),
+    },
   });
   return { data, parts, removed };
 }
@@ -115,6 +122,11 @@ export function applyChanges(base: AppData, changes: Changes, { answersOnly = fa
     rating: Math.round(history.fresh.reduce((sum, r) => sum + r.ratingDelta, base.rating) * 10) / 10,
     bestStreak: Math.max(base.bestStreak, data.bestStreak),
     retired: base.review.retired + retired,
+    played: {
+      hands: append(base.play.hands, data.play.hands, MAX_HANDS).list,
+      cashLog: append(base.play.cashLog, data.play.cashLog, MAX_SESSION_LOG).list,
+      sngLog: append(base.play.sngLog, data.play.sngLog, MAX_SESSION_LOG).list,
+    },
   });
 }
 

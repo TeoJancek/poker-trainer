@@ -97,7 +97,7 @@ describe('persistence', () => {
 
   it('rejects files that are not progress files', () => {
     expect(() => parseAppData([])).toThrow();
-    expect(() => parseAppData({ version: 7, history: [] })).toThrow();
+    expect(() => parseAppData({ version: 8, history: [] })).toThrow();
     expect(() => parseAppData({ version: 1 })).toThrow();
   });
 
@@ -108,7 +108,7 @@ describe('persistence', () => {
 
   it('reports saved progress it cannot use instead of treating it as empty', () => {
     const load = (raw: string) => loadFromStorage({ getItem: () => raw });
-    const newer = JSON.stringify({ version: 7, hands: 'some future shape' });
+    const newer = JSON.stringify({ version: 8, hands: 'some future shape' });
     expect(load(newer)).toEqual({ data: defaultData(), problem: 'newer', raw: newer });
     for (const raw of ['{not json', 'null', '{"version":4}', '{"version":"5","history":[]}']) {
       expect(load(raw)).toEqual({ data: defaultData(), problem: 'unreadable', raw });
@@ -133,7 +133,7 @@ describe('migration from v1', () => {
 
   it('keeps history, rating, streak and settings, and adds the new fields', () => {
     const migrated = parseAppData(v1Data(fullV1));
-    expect(migrated.version).toBe(6);
+    expect(migrated.version).toBe(7);
     expect(migrated.history).toHaveLength(1);
     expect(migrated.history[0].spotId).toBe('vsOpen:BTN:CO');
     expect(migrated.rating).toBe(1100);
@@ -155,7 +155,7 @@ describe('migration from v1', () => {
   it('reads the legacy storage key when there is no v2 data yet', () => {
     const store: Record<string, string> = { [LEGACY_STORAGE_KEYS[0]]: JSON.stringify(v1Data(fullV1)) };
     const loaded = loadFromStorage({ getItem: (k) => store[k] ?? null });
-    expect(loaded.data.version).toBe(6);
+    expect(loaded.data.version).toBe(7);
     expect(loaded.data.rating).toBe(1100);
   });
 
@@ -180,7 +180,7 @@ describe('migration from v2', () => {
 
   it('keeps lesson scores, history, rating and settings; starts with no quiz or session in progress', () => {
     const migrated = parseAppData(v2);
-    expect(migrated.version).toBe(6);
+    expect(migrated.version).toBe(7);
     expect(migrated.lessons).toEqual(v2.lessons);
     expect(migrated.history[0]).toMatchObject({ source: 'lesson', lessonId: 'rfi' });
     expect(migrated.rating).toBe(1180);
@@ -239,7 +239,7 @@ describe('migration to v4 (the coach)', () => {
 
   it('keeps history, rating, streaks, lesson scores, quiz and trainer resume state', () => {
     const m = parseAppData(JSON.parse(JSON.stringify(v3)), now);
-    expect(m.version).toBe(6);
+    expect(m.version).toBe(7);
     expect(m.history.map((r) => r.id)).toEqual(['old', 'a', 'b', 'c', 'd']);
     expect(m.rating).toBe(1234.5);
     expect(m.bestStreak).toBe(21);
@@ -317,7 +317,7 @@ describe('migration to v5 (postflop)', () => {
 
   it('keeps everything in a v4 save and export file, and adds empty postflop data and default sounds', () => {
     const saved = JSON.parse(JSON.stringify({ ...v4, settings: v4Settings }));
-    const expected = { ...v4, version: 6, settings: DEFAULT_SETTINGS, postflop: { records: [], sessions: {} }, openLessons: ['positions-grid', 'rfi', 'sizing'] };
+    const expected = { ...v4, version: 7, settings: DEFAULT_SETTINGS, postflop: { records: [], sessions: {} }, play: { hands: [], cashLog: [], sngLog: [] }, openLessons: ['positions-grid', 'rfi', 'sizing'] };
     expect(parseAppData(saved)).toEqual(expected);
     expect(parseAppData({ app: 'preflop-trainer', exportedAt: '2026-12-01', data: saved })).toEqual(expected);
   });
@@ -350,5 +350,12 @@ describe('migration to v5 (postflop)', () => {
     const m = parseAppData({ version: 5, history: [], settings: { sound: { volume: 7, ui: 'x' } }, postflop: { records: [{ scenarioId: cbet }, 3], sessions: { a: { key: 'a', scenarioId: 'pf1:nope' } } } });
     expect(m.postflop).toEqual({ records: [], sessions: {} });
     expect(m.settings.sound).toEqual({ enabled: true, volume: 1, ui: true, game: true });
+  });
+
+  it('keeps everything from version 6 and starts play mode empty', () => {
+    const { play: _none, ...now } = sample();
+    const { play: _settings, ...settings } = now.settings;
+    const v6 = { ...now, version: 6, settings, openLessons: ['rfi'] };
+    expect(parseAppData(JSON.parse(JSON.stringify(v6)))).toEqual({ ...now, version: 7, settings: { ...settings, play: { speed: 'normal', coach: true } }, openLessons: ['rfi'], play: { hands: [], cashLog: [], sngLog: [] } });
   });
 });

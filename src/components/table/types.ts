@@ -18,9 +18,33 @@ export interface TableSeat {
   actionTone?: 'passive' | 'aggressive';
   /** It's this seat's turn (highlight ring). */
   active?: boolean;
-  /** Phase 2: bot name and style tag. */
+  /** Bot name and style tag. */
   name?: string;
   tag?: string;
+  /** Live tables only (see LiveTable). */
+  live?: LiveSeat;
+}
+
+/** What a seat shows in a hand that is really being played. */
+export interface LiveSeat {
+  /** Hole cards: turned over, face down, or none (folded long ago). `out` = just folded, sliding away. */
+  cards?: [Card, Card] | 'down' | 'out';
+  /** Which of the two cards count in the winning hand; only set for winners. */
+  used?: [boolean, boolean];
+  /** Their hand at the showdown, in a word or two: "Two pair". */
+  hand?: string;
+  /** Gets (a part of) the pot. */
+  winner?: boolean;
+  /** Their turn: the ring fills in this many ms. `key` restarts it. */
+  timer?: { ms: number; key: string };
+  /** Place in the dealing order, for the deal animation. */
+  dealt: number;
+}
+
+/** Chips on their way between a seat and the pot. */
+export interface ChipMove {
+  seatId: string;
+  amount: number;
 }
 
 export interface TableModel {
@@ -37,6 +61,23 @@ export interface TableModel {
   /** Board cards already seen before this view: only later ones animate in. */
   boardSeen?: number;
   unit?: 'bb' | '';
+}
+
+/** A hand being played: everything above, plus what moves. Every seat has `live`. */
+export interface LiveTableModel extends TableModel {
+  seats: (TableSeat & { live: LiveSeat })[];
+  board: Card[];
+  /** One amount per pot when an all-in split it, main pot first. */
+  pots?: number[];
+  /** Chip pictures count in this many chips (a big blind), so a Sit & Go's 1,500 isn't a tower of black chips. */
+  chipUnit: number;
+  /** Bets sliding to the middle, then the pot sliding to the winners. */
+  toPot: ChipMove[];
+  toWinners: ChipMove[];
+  /** Board cards of the winning hand. */
+  usedBoard?: boolean[];
+  /** The result in the middle: "Bruno wins 12.5bb", "Two pair, kings and fives". */
+  result?: { title: string; detail?: string };
 }
 
 export interface TableViewProps {

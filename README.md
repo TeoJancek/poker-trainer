@@ -1,6 +1,6 @@
 # Streetwise: poker trainer for 6-max No-Limit Hold'em
 
-A mobile-first study app for **6-max No-Limit Hold'em cash games at 100bb**, before and after the flop, with a step-by-step course.
+A mobile-first study app for **6-max No-Limit Hold'em cash games at 100bb**, before and after the flop, with a step-by-step course and bots to play against.
 You get a spot, pick an action and get instant feedback. Play money only: there is no real money anywhere in the app.
 
 - **Stack:** Vite, React and TypeScript (strict), Tailwind CSS v4, Vitest. No backend.
@@ -8,6 +8,17 @@ You get a spot, pick an action and get instant feedback. Play money only: there 
 - **Live site:** https://teojancek.github.io/poker-trainer/ (once deployed, see below)
 
 ## Features
+
+### v4: play against bots
+
+- **Cash game** (Train → Play): a 6-max table at 100bb. Rebuy as often as you like, take a break whenever you want, and see hands played, bb won and bb/100.
+- **Sit & Go:** 6 players, 1,500 chips each, blinds up every 8 hands (the level and the hands left are on screen). The top 2 are paid 65% and 35%.
+- **Four bot styles**, shown on their seat: *Nit* (tight and passive), *TAG* (solid), *LAG* (loose and aggressive) and *Station* (calls far too much). Every table is a mix. See [How the bots work](#how-the-bots-work).
+- **Your pace:** normal or fast, or *Skip to my next decision*. Go somewhere else in the app or close it, even in the middle of a hand, and *Resume* brings you back to the same spot.
+- **Coach on or off:** with the coach on, each decision is graded right away. With it off, grading is silent and waits for you in the hand review. See [How decisions at the table are graded](#how-decisions-at-the-table-are-graded).
+- **Push or fold:** with 15bb or less the coach switches to all-in-or-fold advice.
+- **Hand review:** step through any of your last 200 hands, with every decision graded and explained, the other players' cards on request, and the biggest mistakes of a session at the top.
+- **Part of your training:** decisions that match a drill count in your history, leaks, review deck and rating like any other answer. Easy hands you played right are left out, so folding 72o doesn't inflate your score.
 
 ### v4: postflop, sound and a new table
 
@@ -55,7 +66,7 @@ You get a spot, pick an action and get instant feedback. Play money only: there 
 
 ### Training
 
-- **Train hub:** a switch at the top picks the section, *Preflop* or *Postflop*. Each has its own title, picker and progress.
+- **Train hub:** a switch at the top picks the section, *Preflop*, *Postflop* or *Play*. Each has its own title, picker and progress.
   - *Preflop*: a training mode, a quick drill (RFI, vs Open, BB Defense, vs 3-bet, vs Limpers, Squeeze, 4-bets, Mixed) or the Checkup.
   - *Postflop*: C-bet, Facing a c-bet, Turn, River or Mixed, and which seats are in the pot.
   - Your last choice in each section is pre-selected, but nothing is dealt until you tap **Start**. Switching sections never starts a drill.
@@ -186,7 +197,18 @@ src/
     worker.ts, client.ts  runs the analysis in a Web Worker, cached per scenario
     leaks.ts              postflop leaks
   sound/                  Web Audio sounds: recipes, engine, React hooks
-  bots/types.ts           bot interface (for play mode, not built yet)
+  play/                   play mode without the screens: pure TypeScript
+    types.ts              shared types: seats, hand records, decisions, sessions, results
+    session.ts            ← CASH AND SIT & GO RULES (stacks, blind levels, payouts, when bots leave)
+    table.ts              a saved hand ↔ the engine's state, what a player may see
+    worker.ts, client.ts  bots and coach run in a Web Worker
+  bots/                   the bots: preflop from the charts, postflop from equity
+    styles.ts             ← EVERY NUMBER THAT MAKES ONE STYLE DIFFERENT FROM ANOTHER
+  live/                   the coach at the table
+    ranges.ts             what everyone can hold after the action so far
+    preflop.ts            charts, prices, heads-up opens
+    pushFold.ts           push/fold ranges (tables in pushFoldData.ts, made by scripts/push-fold.mjs)
+    postflop.ts           heads-up with the postflop coach's model, more players with prices
   train/train.ts          the Train sections: remembered choices, links, sessions in progress
   learn/
     tracks.ts             ← TRACKS: which lessons are in which track, unlocking, next lesson
@@ -210,11 +232,11 @@ src/
   dev/seed.ts             dev only: `__seed()` in the console fills the app with a simulated player
   state/                  store, IndexedDB, versioned save format + migration, export/import
   components/             UI building blocks (table/ draws every table from one TableModel, cards, range grid, TrainerSession, …)
-  screens/                Home, Trainer, Learn, Glossary, Ranges, Progress, Stats, Settings,
+  screens/                Home, Trainer, Play, Hands (review), Learn, Glossary, Ranges, Progress, Stats, Settings,
                           Checkup, Report, Review, Daily
   router.ts               tiny hash router (#/train?type=RFI), works on GitHub Pages
 public/                   icons (generated by `npm run icons`)
-scripts/generate-icons.mjs
+scripts/generate-icons.mjs, push-fold.mjs
 .github/workflows/deploy.yml
 ```
 
@@ -335,6 +357,32 @@ What's approximate:
 
 A postflop leak needs at least 8 answers in the same kind of spot (from your last 30 days and last 300 answers) and either under 60% accuracy or 15 points below your postflop average.
 
+## How decisions at the table are graded
+
+Live grades are **coach advice, not solver output**, and use the first of these that fits:
+
+1. **A drill's question.** Preflop spots with a chart (six players, 60bb or more, normal bet sizes) and postflop spots that match a drill exactly get that drill's grade. Only these count in your history and leaks. Against a Nit or a Station the live model decides, and the answer only counts when it agrees with the drill.
+2. **The nearest chart.** Other preflop spots borrow the closest chart: fewer players, unusual sizes, shorter stacks. With two players left, the coach opens about 74% of hands on the button.
+3. **Push or fold.** First in with 15bb or less: all-in or fold, from tables made with `node scripts/push-fold.mjs`.
+4. **Price.** Calling an all-in, or facing a raise with a short stack: your equity against the hands they are likely to have, compared with the pot odds.
+5. **Postflop.** Heads-up uses the same model as the drills, with the ranges read from this hand and the bot's style. With more players, every option is priced against all of them.
+
+What's approximate:
+- The push/fold tables assume equal stacks, no antes and at most one caller, and count chips, not prizes. Calling an all-in in a Sit & Go does look at the prizes (ICM): close to the money you need more equity than the pot odds say.
+- What a bot can hold is an estimate from its style and actions. The coach never sees its cards.
+- The cost of a mistake in bb is a rough estimate, meant to put the biggest ones on top.
+
+## How the bots work
+
+- **They only see what a player would see:** their own cards, the board, the bets and everyone's style. A test plays thousands of hands and checks that every action is legal.
+- **Before the flop** they play the app's own charts, made wider or tighter and more or less aggressive for each style. With a short stack they use the push/fold tables.
+- **After the flop** they estimate their equity against the hands the others can hold, then compare it with the pot odds, or with how often a bet would get folds. Styles differ in how often they bet, bluff, raise, call and trap.
+- **Randomness:** close decisions and bet sizes vary, so the same spot isn't always played the same way.
+- **Speed:** a decision takes a few milliseconds in the worker. The "thinking" time is only for show, and is under a second.
+- **In the cash game** bots top up when they fall below 60bb, and somebody new takes the seat of one with more than 250bb.
+
+They play sensible poker but don't adapt to you, and they are no match for a strong player. The Station loses the most, as it should.
+
 ## Editing the lessons and glossary
 
 - **Lessons:** `src/learn/lessons.ts`, one object per lesson:
@@ -355,7 +403,7 @@ A postflop leak needs at least 8 answers in the same kind of spot (from your las
 
 ## Progress and devices
 
-Progress (every answer, rating, streaks, lesson scores, settings, checkups and leak reports, the review deck, daily drills, badges, postflop answers) is stored on each device, in your browser's IndexedDB
+Progress (every answer, rating, streaks, lesson scores, settings, checkups and leak reports, the review deck, daily drills, badges, postflop answers, games in progress, your last 200 hands and your last 500 results of each game) is stored on each device, in your browser's IndexedDB
 (`localStorage` if the browser has no IndexedDB). The latest changes are also noted in `localStorage`
 (key `streetwise:unsaved`) until they're saved, so closing the app right after an answer doesn't lose it.
 A failed save is tried again by itself.
@@ -364,8 +412,9 @@ Quizzes in progress and trainer sessions are saved too, so a reload or a visit t
 where you were: the same question or hand, and the same session score. The trainer keeps one session
 per drill, for the 6 most recent drills.
 
-The save format is versioned (`version: 6`). Older data is migrated automatically on first load, and
-older export files (v1–v5) can still be imported. The app never overwrites progress it can't read:
+The save format is versioned (`version: 7`). Older data is migrated automatically on first load, and
+older export files (v1–v6) can still be imported. The app never overwrites progress it can't read:
+- **v6 → v7:** everything is kept. Play mode starts empty, with the coach on.
 - **v5 → v6:** everything is kept, best scores included. Lessons you could already open before the tracks stay open, even if their track is still locked. Your last training mode is pre-selected in Train.
 - **v4 → v5:** everything is kept. Postflop answers start empty and sounds are on at a low volume. The old save stays in `localStorage` (key `preflop-trainer:data`) as a backup and is no longer updated.
 - **v3 → v4:** everything is kept (history, rating, streaks, lesson scores, settings, quiz and trainer resume state). The review deck starts with your distinct mistakes from the last 14 days (at most 40), due today. There are no checkups, daily drills or badges yet; badges you already qualify for (e.g. 500 hands) are awarded on first load.
@@ -416,8 +465,10 @@ needs Playwright with Chromium (`npm i -D playwright && npx playwright install c
 
 ## Ideas for what's next
 
-- **Play mode:** a cash game and a Sit & Go against bots, with a hand replayer. The engine and the shared types are ready for it.
-- **Leak trends:** a per-leak sparkline across checkups.
+- **Bigger tournaments** with prizes in the advice (ICM), antes and more seats, plus a Tournaments track in Learn.
+- **Bots that adapt:** folding less when you bluff often, bluffing more when you fold.
+- **Play from here:** jump into a hand in the review and try another line.
+- **Pick your table:** choose the styles you want to practice against, and the stack depth (40bb / 200bb).
+- **Leak trends:** a per-leak sparkline across checkups, and a win rate per position in play mode.
 - **Adaptive checkups:** spend more hands on the slices that were close to the leak threshold last time.
-- **Spaced repetition by concept:** review a whole hand group in a spot, not just the exact hand.
-- More stack depths (40bb / 200bb) and ante games.
+- **3-bet pots after the flop** as a drill.

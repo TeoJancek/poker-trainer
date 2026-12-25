@@ -3,7 +3,7 @@ import type { Result } from './grading';
 import type { Position } from './positions';
 import type { ActionKind, SpotType } from './spots';
 
-export const HISTORY_SOURCES = ['lesson', 'checkup', 'review', 'daily'] as const;
+export const HISTORY_SOURCES = ['lesson', 'checkup', 'review', 'daily', 'play'] as const;
 export type HistorySource = (typeof HISTORY_SOURCES)[number];
 
 /** One answered hand. This is the raw data for stats, the future leak finder and daily drills. */
@@ -26,6 +26,7 @@ export interface HistoryRecord {
    *  - checkup: a blind checkup (checkupId set)
    *  - review:  a review-deck card (in a Review session or the Daily Drill)
    *  - daily:   a leak / weak-spot hand in the Daily Drill
+   *  - play:    a decision in a hand against bots that matches this spot
    */
   source?: HistorySource;
   lessonId?: string;

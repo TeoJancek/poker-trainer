@@ -45,6 +45,13 @@ export const BoardIcon = (p: IconProps) => (
     <rect x="16.1" y="7" width="5.4" height="10" rx="1.3" />
   </svg>
 );
+export const ChipsIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <circle cx="12" cy="12" r="9" />
+    <circle cx="12" cy="12" r="4.6" />
+    <path d="M12 3v4.4M12 16.6V21M3 12h4.4M16.6 12H21" />
+  </svg>
+);
 export const GridIcon = (p: IconProps) => (
   <svg {...base(p)}>
     <rect x="3" y="3" width="7" height="7" rx="1.5" />

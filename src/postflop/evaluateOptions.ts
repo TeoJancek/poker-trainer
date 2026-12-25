@@ -30,7 +30,7 @@ const REALISE: Record<'flop' | 'turn', Record<PostflopGroup, [number, number]>> 
   flop: { monster: [1.05, 1.1], overpair: [0.95, 1.02], topPair: [0.92, 1], weakPair: [0.8, 0.92], strongDraw: [0.95, 1.05], weakDraw: [0.82, 0.94], air: [0.58, 0.76] },
   turn: { monster: [1.05, 1.1], overpair: [0.97, 1.02], topPair: [0.94, 1], weakPair: [0.86, 0.94], strongDraw: [1.18, 1.3], weakDraw: [0.95, 1.08], air: [0.7, 0.8] },
 };
-const realisation = (street: PostflopStreet, group: PostflopGroup, inPosition: boolean) => (street === 'river' ? 1 : REALISE[street][group][inPosition ? 1 : 0]);
+export const realisation = (street: PostflopStreet, group: PostflopGroup, inPosition: boolean) => (street === 'river' ? 1 : REALISE[street][group][inPosition ? 1 : 0]);
 
 /** Later-street winnings of a hand that is ahead, as a share of the pot. */
 const FUTURE: Record<PostflopStreet, number> = { flop: 0.4, turn: 0.28, river: 0 };
@@ -91,7 +91,8 @@ export function equityByCombo(hole: [CardId, CardId], board: CardId[], villain: 
   return { each: won, total: total ? sum / total : 0.5 };
 }
 
-export function evaluateOptions(hole: [CardId, CardId], board: CardId[], spot: PostflopSituation, state: HandState, hand: HandReading, texture: BoardTexture, random: RandomFn): Numbers {
+/** `answer`: how villain responds to a bet. Live play passes one that knows the player's style. */
+export function evaluateOptions(hole: [CardId, CardId], board: CardId[], spot: PostflopSituation, state: HandState, hand: HandReading, texture: BoardTexture, random: RandomFn, answer: typeof defend = defend): Numbers {
   const { street, heroInPosition: ip, toCall } = spot;
   const { villain, villainStrength } = state;
   const { each, total: equity } = equityByCombo(hole, board, villain, random);
@@ -106,7 +107,7 @@ export function evaluateOptions(hole: [CardId, CardId], board: CardId[], spot: P
     // Villain can't put in more than their stack; the rest comes back.
     const risk = Math.min(adds, spot.villainStack + spot.villainBet - spot.heroBet);
     const price = to - (adds - risk) - spot.villainBet;
-    const { continues, raises } = defend(villain, villainStrength, { street, wetness: texture.wetness }, risk, pot);
+    const { continues, raises } = answer(villain, villainStrength, { street, wetness: texture.wetness }, risk, pot);
     let folds = 0;
     let called = 0;
     let calledWon = 0;
