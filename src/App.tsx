@@ -8,6 +8,7 @@ import { TrainerScreen } from './screens/Trainer';
 // the service worker, so they still work offline).
 const named = <K extends string>(load: () => Promise<Record<K, React.ComponentType>>, name: K) =>
   lazy(() => load().then((m) => ({ default: m[name] })));
+const PostflopScreen = named(() => import('./screens/Postflop'), 'PostflopScreen');
 const LearnScreen = named(() => import('./screens/Learn'), 'LearnScreen');
 const GlossaryScreen = named(() => import('./screens/Glossary'), 'GlossaryScreen');
 const RangesScreen = named(() => import('./screens/Ranges'), 'RangesScreen');
@@ -30,6 +31,7 @@ export default function App() {
       <Suspense fallback={<div className="min-h-[60dvh]" aria-busy="true" />}>
         {path === '/' && <HomeScreen />}
         {path === '/train' && <TrainerScreen />}
+        {path === '/postflop' && <PostflopScreen />}
         {path === '/learn' && <LearnScreen />}
         {path === '/glossary' && <GlossaryScreen />}
         {path === '/ranges' && <RangesScreen />}

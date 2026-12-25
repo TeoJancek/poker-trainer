@@ -6,6 +6,10 @@ import { getFrequencies, getRange } from '../poker/ranges';
 import { entryRangeSpotId, getSpot } from '../poker/spots';
 import { seededRandom } from '../poker/testUtils';
 import { parseAppData, parseQuizRun } from '../state/persistence';
+import { boardCards } from '../components/LessonContent';
+import { analyze } from '../postflop/analyze';
+import { isScenarioId } from '../postflop/scenario';
+import { POSTFLOP_LESSON_IDS } from '../postflop/types';
 import { LESSONS, getLesson, rememberLine, type Lesson } from './lessons';
 import { QUIZ_LENGTH } from './progress';
 import {
@@ -45,7 +49,11 @@ describe('lesson quiz content', () => {
       it('uses mostly hand-picked questions (≤ 2 random) and the right mix of question types', () => {
         const count = (k: string) => lesson.questions.filter((q) => q.kind === k).length;
         expect(count('random')).toBeLessThanOrEqual(2);
-        if (MIXED_LESSONS.includes(lesson.id)) {
+        if (lesson.postflopPractice) {
+          expect(count('choice'), 'postflop lessons mix multiple choice').toBeGreaterThanOrEqual(2);
+          expect(count('postflop'), '…and postflop hands').toBeGreaterThanOrEqual(2);
+          expect(count('hand') + count('random'), '…only').toBe(0);
+        } else if (MIXED_LESSONS.includes(lesson.id)) {
           expect(count('choice'), 'concept lessons mix multiple choice').toBeGreaterThanOrEqual(2);
           expect(count('hand') + count('random'), '…and hands').toBeGreaterThanOrEqual(1);
         } else {
@@ -98,14 +106,47 @@ function playPerfect(run: QuizRun, l: Lesson): QuizRun {
     const answer =
       q.kind === 'choice'
         ? { result: gradeChoice(q, q.answer), choice: q.answer }
-        : item.kind === 'hand'
-          ? { result: gradeHand(item.spotId, item.hand, q.kind === 'hand' ? q.answer : 'fold'), action: q.kind === 'hand' ? q.answer : ('fold' as const) }
-          : { result: 'mistake' as const };
+        : q.kind === 'postflop'
+          ? { result: analyze(q.scenarioId).options.find((o) => o.choice === q.answers[0])!.result, postflopChoice: q.answers[0] }
+          : item.kind === 'hand'
+            ? { result: gradeHand(item.spotId, item.hand, q.kind === 'hand' ? q.answer : 'fold'), action: q.kind === 'hand' ? q.answer : ('fold' as const) }
+            : { result: 'mistake' as const };
     r = answerRun(r, answer);
     r = isLastQuestion(r) ? finishRun(r) : advanceRun(r);
   });
   return r;
 }
+
+describe('postflop lessons', () => {
+  const lessons = LESSONS.filter((l) => l.postflopPractice);
+
+  it('come last, one per coach lesson id, with short plain text', () => {
+    expect(LESSONS.slice(-3).map((l) => l.id)).toEqual(Object.values(POSTFLOP_LESSON_IDS));
+    expect(lessons).toHaveLength(3);
+    for (const l of lessons) {
+      expect(l.body.split(/\s+/).filter(Boolean).length, l.id).toBeLessThanOrEqual(250);
+      expect(JSON.stringify(l), l.id).not.toContain('—');
+      for (const v of l.visuals ?? []) {
+        if (v.kind !== 'boards') continue;
+        for (const b of v.boards) expect(boardCards(b), b).toHaveLength(b.length / 2);
+      }
+    }
+  });
+
+  for (const l of lessons) {
+    it(`${l.id}: the coach grades every accepted answer Good, and the first one best`, () => {
+      for (const q of l.questions) {
+        if (q.kind !== 'postflop') continue;
+        expect(isScenarioId(q.scenarioId), q.scenarioId).toBe(true);
+        const analysis = analyze(q.scenarioId);
+        for (const a of q.answers) expect(analysis.options.find((o) => o.choice === a)?.result, `${q.scenarioId} ${a}`).toBe('correct');
+        expect(q.answers, q.scenarioId).toContain(analysis.best);
+        // Clear enough to teach: something else is a mistake.
+        expect(analysis.options.some((o) => o.result === 'mistake'), q.scenarioId).toBe(true);
+      }
+    });
+  }
+});
 
 describe('quiz runs', () => {
   it('deals the lesson’s questions in order with fixed cards; random questions use their drill', () => {

@@ -46,6 +46,7 @@ import {
   StarIcon,
 } from './index';
 import type { Result } from '../poker/grading';
+import { TableShowcase } from './TableShowcase';
 
 const RATING = [1000, 1008, 1003, 1021, 1034, 1029, 1047, 1062, 1058, 1071, 1090, 1084, 1102, 1118].map((y, i) => ({ x: i, y }));
 const SPOTS = [
@@ -69,6 +70,8 @@ export function DesignShowcase() {
   return (
     <div className="space-y-6 pb-16">
       <PageTitle eyebrow="Design system" title="Components" subtitle="Tokens, components and charts shared by every screen." />
+
+      <TableShowcase />
 
       <Card>
         <SectionHeader title="Type scale" />

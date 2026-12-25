@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { href, useRoute, type RoutePath } from '../router';
 import { useIsFocusMode } from './focus';
 import { BookIcon, ChartIcon, ChevronLeftIcon, GearIcon, GridIcon, HomeIcon, PlayIcon, type IconComponent } from './icons';
+import { SUIT_PATH } from './PlayingCard';
 import { StorageWarning } from './StorageWarning';
 import { cx } from './theme';
 
@@ -27,9 +28,13 @@ const TAB_FOR: Partial<Record<RoutePath, RoutePath>> = {
 export function Logo() {
   return (
     <a href={href('/')} className="relative hit-44 flex items-center gap-2.5 rounded-xl font-bold tracking-tight">
-      <span className="flex size-8 items-center justify-center rounded-[10px] bg-mint text-lg leading-none text-mint-ink shadow-glow-sm">♠</span>
+      <span className="flex size-8 items-center justify-center rounded-[10px] bg-linear-to-b from-[#5cf0bb] to-mint-strong text-mint-ink shadow-glow-sm">
+        <svg viewBox="0 0 100 100" className="size-[18px]" fill="currentColor" aria-hidden="true" focusable="false">
+          <path d={SUIT_PATH.s} />
+        </svg>
+      </span>
       <span className="text-[17px]">
-        Preflop<span className="text-mint">.</span>
+        Streetwise<span className="text-mint">.</span>
       </span>
     </a>
   );

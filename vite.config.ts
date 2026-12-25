@@ -17,9 +17,9 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
       manifest: {
-        name: 'Preflop Trainer — 6-max NLHE',
-        short_name: 'Preflop',
-        description: 'Train 6-max 100bb No-Limit Hold’em preflop decisions.',
+        name: 'Streetwise: poker trainer',
+        short_name: 'Streetwise',
+        description: 'Learn No-Limit Hold’em from your first cards to the river: preflop ranges, postflop decisions, lessons and a coach that finds your leaks.',
         id: BASE,
         start_url: BASE,
         scope: BASE,
@@ -34,6 +34,7 @@ export default defineConfig({
         ],
       },
       workbox: {
+        // Web Worker chunks (the postflop coach) are plain .js files, so they are precached too.
         globPatterns: ['**/*.{js,css,html,svg,png,woff2,webmanifest}'],
         // Only Latin font subsets are needed offline.
         globIgnores: ['**/inter-{cyrillic,cyrillic-ext,greek,greek-ext,vietnamese}-*.woff2'],

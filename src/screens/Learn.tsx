@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { PageHeader } from '../components/AppShell';
 import { ChoiceQuestion } from '../components/ChoiceQuestion';
 import type { AnswerInfo } from '../components/FeedbackPanel';
@@ -21,6 +21,10 @@ import {
   XIcon,
 } from '../components/icons';
 import { LessonVisualView, RichText } from '../components/LessonContent';
+import { postflopHref } from '../components/postflop/drills';
+import { PostflopQuestion } from '../components/postflop/PostflopQuestion';
+import { optionText } from '../components/postflop/table';
+import { usePostflopAnswer } from '../components/postflop/useAnalysis';
 import { newId } from '../components/TrainerSession';
 import {
   Badge,
@@ -55,8 +59,10 @@ import type { Result } from '../poker/grading';
 import { getFrequencies } from '../poker/ranges';
 import { difficultyFor, ratingDelta } from '../poker/rating';
 import { getSpot, type ActionKind } from '../poker/spots';
+import { parseScenario, scenarioTitle, situationOf } from '../postflop/scenario';
+import { POSTFLOP_RESULT_LABELS, type PostflopChoice, type ScenarioAnalysis } from '../postflop/types';
 import { href, navigate, useRoute } from '../router';
-import { advanceQuiz, answerQuiz, finishQuiz, getAppData, startQuiz, useAppData } from '../state/store';
+import { advanceQuiz, answerPostflopQuiz, answerQuiz, finishQuiz, getAppData, scenarioHand, startQuiz, useAppData } from '../state/store';
 
 export function LearnScreen() {
   const { params } = useRoute();
@@ -71,6 +77,13 @@ function restartQuiz(lessonId: string, replace = false) {
   startQuiz(lessonId);
   navigate('/learn', { lesson: lessonId, step: 'quiz' }, { replace });
 }
+
+/** "Practice this spot": the endless trainer for a lesson, preflop or postflop. */
+const practiceHref = (lesson: Lesson) =>
+  lesson.postflopPractice ? postflopHref({ ...lesson.postflopPractice, label: lesson.title }) : href('/train', { lesson: lesson.id });
+
+/** Half points are called "Mixed" before the flop and "OK" after it. */
+const halfPointLabel = (lesson: Lesson) => (lesson.postflopPractice ? POSTFLOP_RESULT_LABELS.mixed : 'Mixed');
 
 const resumeHref = (lessonId: string) => href('/learn', { lesson: lessonId, step: 'quiz' });
 
@@ -122,7 +135,7 @@ function LessonList() {
     <div className="space-y-5">
       <PageHeader
         title="Learn"
-        subtitle="A step-by-step preflop course. Read, then answer 5 questions."
+        subtitle="A step-by-step course from preflop to the river. Read, then answer 5 questions."
         action={
           <DSLinkButton href={href('/glossary')} size="sm" leadingIcon={<BookIcon />} className="shrink-0">
             Glossary
@@ -373,10 +386,10 @@ function LessonTopBar({ index, view, onGlossary }: { index: number; view: View |
   const current = view === 'intro' ? 'quiz' : view;
   const at = STEPS.findIndex((x) => x.id === current);
   return (
-    <div className="flex items-center justify-between gap-3 pt-4 topnav:pt-6 short:pt-3">
+    <div className={cx('flex items-center justify-between gap-3 pt-4 topnav:pt-6', view === 'quiz' ? 'short:pt-1!' : 'short:pt-3')}>
       <a
         href={href('/learn')}
-        className="relative hit-44 -ml-2 inline-flex h-10 items-center gap-1 rounded-xl px-2 text-sm font-semibold text-muted transition-colors duration-150 hover:text-ink"
+        className="relative hit-44 -ml-2 inline-flex h-10 items-center gap-1 rounded-xl px-2 text-sm font-semibold text-muted short:h-8 transition-colors duration-150 hover:text-ink"
       >
         <ChevronLeftIcon width={18} height={18} />
         Lesson <span className="tabular">{index + 1}</span>
@@ -384,13 +397,16 @@ function LessonTopBar({ index, view, onGlossary }: { index: number; view: View |
       </a>
       <div className="flex items-center gap-2">
         {current && (
-          <ol className="flex items-center text-caption font-semibold" aria-label="Lesson steps">
+          <ol
+            className={cx('flex items-center text-caption font-semibold', onGlossary && 'max-[379px]:hidden')}
+            aria-label="Lesson steps"
+          >
             {STEPS.map((s, i) => (
               <li key={s.id} aria-current={s.id === current ? 'step' : undefined} className="flex items-center">
-                {i > 0 && <span aria-hidden="true" className={cx('mx-1 h-px w-3 sm:w-5', i <= at ? 'bg-mint/50' : 'bg-line-strong')} />}
+                {i > 0 && <span aria-hidden="true" className={cx('mx-0.5 h-px w-3 sm:mx-1 sm:w-5', i <= at ? 'bg-mint/50' : 'bg-line-strong')} />}
                 <span
                   className={cx(
-                    'inline-flex h-7 items-center gap-1 rounded-full px-2.5 transition-colors duration-200',
+                    'inline-flex h-7 items-center gap-1 rounded-full px-2 transition-colors duration-200 sm:px-2.5',
                     s.id === current ? 'bg-mint-soft text-mint' : i < at ? 'text-muted' : 'text-faint',
                   )}
                 >
@@ -402,7 +418,7 @@ function LessonTopBar({ index, view, onGlossary }: { index: number; view: View |
           </ol>
         )}
         {onGlossary && (
-          <DSButton size="sm" onClick={onGlossary} aria-label="Glossary" leadingIcon={<BookIcon />} className="px-3">
+          <DSButton size="sm" onClick={onGlossary} aria-label="Glossary" leadingIcon={<BookIcon />} className="px-3 short:h-8">
             <span className="hidden sm:inline">Glossary</span>
           </DSButton>
         )}
@@ -446,7 +462,7 @@ function ReadStep({ lesson, index, run }: { lesson: Lesson; index: number; run: 
       >
         Take the quiz · {QUIZ_LENGTH} questions
       </DSLinkButton>
-      <DSLinkButton href={href('/train', { lesson: lesson.id })} size="lg" leadingIcon={<CardsIcon />}>
+      <DSLinkButton href={practiceHref(lesson)} size="lg" leadingIcon={<CardsIcon />}>
         Practice this spot
       </DSLinkButton>
     </>
@@ -508,7 +524,7 @@ function IntroStep({ lesson, run }: { lesson: Lesson; run: QuizRun | undefined }
           </ul>
         </div>
         <p className="flex items-center gap-1.5 text-caption text-faint">
-          <InfoIcon width={15} height={15} /> Pass with {PASS_SCORE}/{QUIZ_LENGTH} or more. Mixed answers count ½.
+          <InfoIcon width={15} height={15} /> Pass with {PASS_SCORE}/{QUIZ_LENGTH} or more. {halfPointLabel(lesson)} answers count ½.
         </p>
         <div className="flex flex-col gap-2.5 sm:flex-row">
           {run ? (
@@ -643,7 +659,7 @@ function QuizStep({ lesson, index, run }: { lesson: Lesson; index: number; run: 
   return (
     <>
       <LessonTopBar index={index} view="quiz" onGlossary={() => setGlossaryOpen(true)} />
-      {item.kind === 'hand' && question.kind !== 'choice' ? (
+      {item.kind === 'hand' ? (
         <HandQuestion
           spot={getSpot(item.spotId)!}
           hand={item.hand}
@@ -657,6 +673,19 @@ function QuizStep({ lesson, index, run }: { lesson: Lesson; index: number; run: 
           headerRight={header}
           fourColor={settings.fourColorDeck}
           simple={lesson.practice.simple}
+          remember={remember}
+        />
+      ) : item.kind === 'postflop' ? (
+        <PostflopQuizQuestion
+          key={`${run.startedAt}-${run.position}`}
+          lesson={lesson}
+          scenarioId={item.scenarioId}
+          dealKey={`${run.startedAt}-${run.position}`}
+          saved={current?.postflopChoice}
+          onNext={onNext}
+          nextLabel={nextLabel}
+          headerRight={header}
+          fourColor={settings.fourColorDeck}
           remember={remember}
         />
       ) : question.kind === 'choice' ? (
@@ -674,6 +703,32 @@ function QuizStep({ lesson, index, run }: { lesson: Lesson; index: number; run: 
       ) : null}
       {glossaryOpen && <GlossarySheet onClose={() => setGlossaryOpen(false)} />}
     </>
+  );
+}
+
+/** A postflop scenario in a quiz. The answer is saved once the coach has graded it. */
+function PostflopQuizQuestion({
+  lesson,
+  saved,
+  ...view
+}: {
+  lesson: Lesson;
+  saved: PostflopChoice | undefined;
+  scenarioId: string;
+  dealKey: string;
+  onNext: () => void;
+  nextLabel: string;
+  headerRight: ReactNode;
+  fourColor: boolean;
+  remember: string;
+}) {
+  const commit = useCallback(
+    (analysis: ScenarioAnalysis, choice: PostflopChoice) => answerPostflopQuiz(lesson.id, analysis, choice),
+    [lesson.id],
+  );
+  const { analysis, choice, failed, retry, onAnswer } = usePostflopAnswer({ scenarioId: view.scenarioId, dealKey: view.dealKey, saved, commit });
+  return (
+    <PostflopQuestion {...view} label={lesson.title} choice={choice} analysis={analysis} failed={failed} onRetry={retry} onAnswer={onAnswer} />
   );
 }
 
@@ -712,7 +767,7 @@ function ResultStep({ lesson, index, run, best }: { lesson: Lesson; index: numbe
             ? nextLesson
               ? `${nextLesson.title} is unlocked.`
               : 'You finished the whole course!'
-            : `Score ${PASS_SCORE}/${QUIZ_LENGTH} or more to pass. Mixed answers count ½.`}
+            : `Score ${PASS_SCORE}/${QUIZ_LENGTH} or more to pass. ${halfPointLabel(lesson)} answers count ½.`}
           {best > score && ` Best: ${formatScore(best)}/${QUIZ_LENGTH}.`}
         </p>
       </Card>
@@ -732,6 +787,11 @@ function ResultStep({ lesson, index, run, best }: { lesson: Lesson; index: numbe
               title = `${item.hand} · ${spot?.title ?? item.spotId}`;
               detail = `You chose ${spot?.actions.find((x) => x.kind === a.action)?.label ?? a.action}`;
               link = href('/ranges', { spot: item.spotId, hand: item.hand });
+            } else if (item.kind === 'postflop') {
+              const scenario = parseScenario(item.scenarioId);
+              const option = scenario && situationOf(scenario).options.find((o) => o.choice === a.postflopChoice);
+              title = scenario ? `${scenarioHand(item.scenarioId)} · ${scenarioTitle(scenario)}` : 'Postflop hand';
+              detail = `You chose ${option ? optionText(option) : a.postflopChoice}`;
             } else {
               title = question.kind === 'choice' ? question.prompt : 'Question';
               const picked = question.kind === 'choice' && a.choice !== undefined ? question.options[a.choice] : '';
@@ -742,8 +802,14 @@ function ResultStep({ lesson, index, run, best }: { lesson: Lesson; index: numbe
             }
             return (
               <li key={i} className="flex animate-slide-up items-center gap-3 px-2 py-2.5" style={stagger(i, 50)}>
-                <IconBadge icon={meta.icon} tone={meta.tone} size="sm" label={meta.label} />
+                <IconBadge
+                  icon={meta.icon}
+                  tone={meta.tone}
+                  size="sm"
+                  label={item.kind === 'postflop' ? POSTFLOP_RESULT_LABELS[a.result] : meta.label}
+                />
                 {item.kind === 'hand' && <HandChip hand={item.hand} size="xs" />}
+                {item.kind === 'postflop' && <HandChip hand={scenarioHand(item.scenarioId)} size="xs" />}
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-semibold">{title}</span>
                   <span className="block truncate text-caption text-muted">{detail}</span>
@@ -791,7 +857,7 @@ function ResultStep({ lesson, index, run, best }: { lesson: Lesson; index: numbe
             Retry quiz
           </DSButton>
         )}
-        <DSLinkButton href={href('/train', { lesson: lesson.id })} size="lg" leadingIcon={<CardsIcon />}>
+        <DSLinkButton href={practiceHref(lesson)} size="lg" leadingIcon={<CardsIcon />}>
           Practice this spot
         </DSLinkButton>
         <DSLinkButton href={href('/learn', { lesson: lesson.id })} size="lg" leadingIcon={<BookIcon />}>

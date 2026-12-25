@@ -1,4 +1,5 @@
 /** The app's single sound instance. */
+import { createSoundEngine } from './engine';
 import type { SoundApi } from './types';
 
-export const sound: SoundApi = { play: () => {}, configure: () => {}, install: () => () => {} };
+export const sound: SoundApi = createSoundEngine();
