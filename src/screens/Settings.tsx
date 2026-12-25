@@ -104,8 +104,8 @@ export function SettingsScreen() {
       <PageHeader title="Settings" />
 
       <Card className="space-y-5">
-        <SectionHeader title="Training mode" subtitle="Used by “Start training” on Home." className="mb-0" />
-        <ModePicker value={settings.mode} />
+        <SectionHeader title="Training mode" subtitle="The mode that’s picked in Train." className="mb-0" />
+        <ModePicker value={settings.mode} onChange={(mode) => updateSettings({ mode })} />
 
         {settings.mode === 'custom' ? (
           <>

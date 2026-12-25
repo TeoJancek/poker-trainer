@@ -69,7 +69,7 @@ describe('progress in IndexedDB', () => {
     const old = v4(20_000);
     items.set(STORAGE_KEY, old);
     let app = await openApp();
-    expect(app.getAppData()).toMatchObject({ version: 5, rating: 1234 });
+    expect(app.getAppData()).toMatchObject({ version: 6, rating: 1234 });
     await app.savesSettled();
     expect((await savedData()).history).toHaveLength(20_000);
     app.updateSettings({ fourColorDeck: true });
@@ -94,9 +94,9 @@ describe('progress in IndexedDB', () => {
     const app = await openApp();
     app.recordAnswer(hand(1));
     await app.savesSettled();
-    const newer = JSON.stringify({ version: 6, future: true });
+    const newer = JSON.stringify({ version: 7, future: true });
     const other = await openDatabase(factory);
-    await other.write(newer, 6, (await other.read())!.rev);
+    await other.write(newer, 7, (await other.read())!.rev);
     app.recordAnswer(hand(2));
     await app.savesSettled();
     expect(app.getStorageProblem()).toBe('newer');
@@ -137,7 +137,7 @@ describe('progress in IndexedDB', () => {
     const app = await openApp();
     app.recordAnswer(hand(5));
     expect(app.getStorageProblem()).toBeNull();
-    expect(JSON.parse(items.get(STORAGE_KEY)!)).toMatchObject({ version: 5, history: { length: 3 } });
+    expect(JSON.parse(items.get(STORAGE_KEY)!)).toMatchObject({ version: 6, history: { length: 3 } });
   });
 });
 

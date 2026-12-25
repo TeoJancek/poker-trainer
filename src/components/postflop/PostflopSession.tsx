@@ -7,11 +7,10 @@ import { RESULT_SCORE } from '../../poker/grading';
 import { dealScenario, postflopDrillLabel } from '../../postflop/drill';
 import type { PostflopChoice, PostflopDrillConfig, PostflopSnapshot, ScenarioAnalysis } from '../../postflop/types';
 import { getAppData, postflopRecord, savePostflopSession } from '../../state/store';
+import { postflopKey } from '../../train/train';
 import { isWide } from '../HandQuestion';
 import { PostflopQuestion } from './PostflopQuestion';
 import { usePostflopAnswer } from './useAnalysis';
-
-export const postflopSessionKey = (drill: PostflopDrillConfig): string => JSON.stringify(drill);
 
 function dealNext(drill: PostflopDrillConfig, previous?: string): string {
   let id = dealScenario(drill);
@@ -20,7 +19,7 @@ function dealNext(drill: PostflopDrillConfig, previous?: string): string {
 }
 
 export function PostflopSession({ drill, fourColor }: { drill: PostflopDrillConfig; fourColor: boolean }) {
-  const key = useMemo(() => postflopSessionKey(drill), [drill]);
+  const key = useMemo(() => postflopKey(drill), [drill]);
   const [snap, setSnap] = useState<PostflopSnapshot>(
     () => getAppData().postflop.sessions[key] ?? { key, scenarioId: dealNext(drill), hands: 0, score: 0, dealCount: 0, updatedAt: Date.now() },
   );

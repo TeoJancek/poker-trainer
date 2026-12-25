@@ -9,7 +9,7 @@ import type { Lesson } from './lessons';
 export const POSTFLOP_LESSONS: Lesson[] = [
   {
     id: POSTFLOP_LESSON_IDS.equity,
-    title: 'Postflop basics: equity and pot odds',
+    title: 'Equity and pot odds in practice',
     summary: 'When a call is worth its price.',
     body: `After the flop you only need two numbers to judge a call.
 

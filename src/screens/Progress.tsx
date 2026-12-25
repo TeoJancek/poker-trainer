@@ -14,6 +14,7 @@ import { ratingSeries, weeklyTotals } from '../coach/progress';
 import { useToday } from '../coach/useToday';
 import { CardsIcon, Card, FlameIcon, ListIcon, ListRow, PageHeader, StatTile, TargetIcon, TrophyIcon, accuracyTone, stagger } from '../design';
 import { summarize } from '../poker/stats';
+import { hubHref } from '../train/train';
 import { href } from '../router';
 import { useAppData } from '../state/store';
 
@@ -86,7 +87,7 @@ export function ProgressScreen() {
               ? `${postflopAccuracy(data.postflop.records)}% over ${data.postflop.records.length.toLocaleString()} hands · see your leaks`
               : 'Flop, turn and river drills, scored separately'
           }
-          href={href(data.postflop.records.length ? '/report' : '/postflop')}
+          href={data.postflop.records.length ? href('/report') : hubHref('postflop')}
         />
         <ListRow
           icon={ListIcon}

@@ -341,6 +341,17 @@ export function saveTrainerSession(snapshot: TrainerSnapshot, record?: HistoryRe
   setState({ ...base, trainer: pruneTrainerSessions({ ...base.trainer, [snapshot.key]: snapshot }) });
 }
 
+/** Forget a saved session. Its answers stay in your history. */
+export function endTrainerSession(key: string): void {
+  const { [key]: ended, ...trainer } = state.trainer;
+  if (ended) setState({ ...state, trainer });
+}
+
+export function endPostflopSession(key: string): void {
+  const { [key]: ended, ...sessions } = state.postflop.sessions;
+  if (ended) setState({ ...state, postflop: { ...state.postflop, sessions } });
+}
+
 // ───────────── Postflop ─────────────
 
 /** Rough preflop equivalent of a postflop choice (deck answers need an ActionKind). */

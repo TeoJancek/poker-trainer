@@ -62,7 +62,7 @@ describe('normal saving', () => {
 });
 
 describe('progress from a newer version', () => {
-  const newer = save(6, 20_000);
+  const newer = save(7, 20_000);
 
   it('is never overwritten by playing, importing or resetting', async () => {
     const app = await openApp(newer);

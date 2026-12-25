@@ -1,8 +1,7 @@
 /** How the four postflop drills and the matchups are presented in the app. */
-import { POSTFLOP_DRILL_LABELS, postflopDrillToParams } from '../../postflop/drill';
-import type { Matchup, PostflopDrill, PostflopDrillConfig, PostflopRecord } from '../../postflop/types';
+import { POSTFLOP_DRILL_LABELS } from '../../postflop/drill';
+import type { Matchup, PostflopDrill, PostflopRecord } from '../../postflop/types';
 import { RESULT_SCORE } from '../../poker/grading';
-import { href } from '../../router';
 import type { IconComponent } from '../icons';
 import { BoltIcon, ShieldIcon, TargetIcon, TrophyIcon } from '../icons';
 
@@ -19,12 +18,6 @@ export const MATCHUP_LABELS: Record<Matchup, string> = {
   COvBB: 'CO vs BB',
   COvBTN: 'CO vs BTN',
 };
-
-/** Link to a postflop drill. Always opens the trainer (no parameters would open the hub). */
-export function postflopHref(drill: PostflopDrillConfig): string {
-  const params = postflopDrillToParams(drill);
-  return href('/postflop', Object.keys(params).length > 0 ? params : { start: '1' });
-}
 
 /** Accuracy (0..100, OK counts half) over some postflop answers. */
 export function postflopAccuracy(records: readonly PostflopRecord[]): number | null {

@@ -1,18 +1,17 @@
 import { Logo } from '../components/AppShell';
 import { TodayStatus } from '../components/home/StatusCards';
-import { ModePicker } from '../components/ModePicker';
-import { POSTFLOP_DRILL_INFO, postflopHref } from '../components/postflop/drills';
+import { SECTION_INFO } from '../components/train/sections';
+import { POSTFLOP_DRILL_INFO } from '../components/postflop/drills';
 import { cx } from '../components/theme';
 import { useToday } from '../coach/useToday';
 import {
-  ArrowRightIcon,
   BoltIcon,
   BookIcon,
   Card,
   ChartIcon,
   ChevronRightIcon,
   GridIcon,
-  LinkButton,
+  IconBadge,
   ListRow,
   SectionHeader,
   StatTile,
@@ -21,47 +20,55 @@ import {
   accuracyTone,
   stagger,
 } from '../design';
-import { LESSONS, LESSON_IDS } from '../learn/lessons';
-import { completionPercent, continueIndex, isCompleted } from '../learn/progress';
+import { getLesson } from '../learn/lessons';
+import { completionPercent, isCompleted } from '../learn/progress';
 import { latestUnfinished, questionNumber } from '../learn/quiz';
-import { MODE_INFO } from '../poker/modes';
-import { ADVANCED_SPOT_TYPES, CORE_SPOT_TYPES, SPOT_TYPE_DESCRIPTIONS, SPOT_TYPE_LABELS, getSpot, type SpotType } from '../poker/spots';
+import { COURSE, learnerOf, lessonPlace, recommendedLesson } from '../learn/tracks';
+import { getSpot } from '../poker/spots';
 import { currentStreak, summarize, weakestSpots } from '../poker/stats';
+import { POSTFLOP_DRILL_LABELS } from '../postflop/drill';
 import { POSTFLOP_DRILLS } from '../postflop/types';
 import { href } from '../router';
 import { useAppData } from '../state/store';
+import { QUICK_DRILLS, QUICK_DRILL_IDS, hubHref, openPostflopSession, openPreflopSession, type TrainSection } from '../train/train';
 
-interface QuickDrill {
-  link: string;
-  label: string;
-  desc: string;
-}
-
-const drillsFor = (types: SpotType[]): QuickDrill[] =>
-  types.map((t) => ({ link: href('/train', { type: t }), label: SPOT_TYPE_LABELS[t], desc: SPOT_TYPE_DESCRIPTIONS[t] }));
-
-const DRILL_GROUPS: { title: string; columns: string; drills: QuickDrill[] }[] = [
-  { title: 'Core spots', columns: 'lg:grid-cols-6', drills: drillsFor(CORE_SPOT_TYPES) },
+const DRILL_GROUPS: { section: TrainSection; columns: string; drills: { link: string; label: string; desc: string }[] }[] = [
   {
-    title: 'Advanced spots',
-    columns: 'lg:grid-cols-6',
-    drills: [...drillsFor(ADVANCED_SPOT_TYPES), { link: href('/train', { type: 'mixed' }), label: 'Mixed', desc: 'Every spot, shuffled' }],
+    section: 'preflop',
+    columns: 'lg:grid-cols-4',
+    drills: QUICK_DRILL_IDS.map((id) => ({ link: hubHref('preflop', id), label: QUICK_DRILLS[id].label, desc: QUICK_DRILLS[id].description })),
   },
   {
-    title: 'Postflop',
+    section: 'postflop',
     columns: 'lg:grid-cols-5',
     drills: [
-      ...POSTFLOP_DRILLS.map((d) => ({
-        link: postflopHref({ drills: [d], matchups: [] }),
-        label: POSTFLOP_DRILL_INFO[d].label,
-        desc: POSTFLOP_DRILL_INFO[d].description,
-      })),
-      { link: postflopHref({ drills: [], matchups: [] }), label: 'Mixed postflop', desc: 'Flop, turn and river, shuffled' },
+      ...POSTFLOP_DRILLS.map((d) => ({ link: hubHref('postflop', d), label: POSTFLOP_DRILL_LABELS[d], desc: POSTFLOP_DRILL_INFO[d].description })),
+      { link: hubHref('postflop', 'mixed'), label: 'Mixed', desc: 'Flop, turn and river, shuffled.' },
     ],
   },
 ];
 
-function DrillCard({ link, label, desc, index }: QuickDrill & { index: number }) {
+/** Opens a Train section, and says what is still running there. */
+function SectionLink({ section, session }: { section: TrainSection; session: { label: string; hands: number } | null }) {
+  const { icon, title } = SECTION_INFO[section];
+  return (
+    <a
+      href={hubHref(section)}
+      className="group flex items-center gap-3.5 rounded-tile border border-line bg-surface-2 p-3.5 transition-[background-color,border-color,scale] duration-150 ease-snappy can-hover:hover:border-mint/40 can-hover:hover:bg-surface-3 active:scale-[0.98]"
+    >
+      <IconBadge icon={icon} />
+      <span className="min-w-0 flex-1">
+        <span className="block text-heading text-ink">{title}</span>
+        <span className={cx('mt-0.5 block text-caption leading-snug', session ? 'text-mint' : 'text-muted')}>
+          {session ? `Resume ${session.label}${session.hands ? ` · ${session.hands} ${session.hands === 1 ? 'hand' : 'hands'}` : ''}` : 'Pick a drill'}
+        </span>
+      </span>
+      <ChevronRightIcon width={18} height={18} className="shrink-0 text-faint transition-transform duration-150 group-hover:translate-x-0.5" />
+    </a>
+  );
+}
+
+function DrillCard({ link, label, desc, index }: { link: string; label: string; desc: string; index: number }) {
   return (
     <a
       href={link}
@@ -89,11 +96,10 @@ export function HomeScreen() {
   const streak = currentStreak(data.history);
   const weak = weakestSpots(data.history, 10, 1)[0];
   const weakSpot = weak ? getSpot(weak.spotId) : undefined;
-  const { mode } = data.settings;
-  const lessonsDone = LESSON_IDS.filter((id) => isCompleted(data.lessons[id])).length;
-  const nextLesson = LESSONS[continueIndex(LESSON_IDS, data.lessons)];
+  const lessonsDone = COURSE.filter((id) => isCompleted(data.lessons[id])).length;
+  const nextLesson = recommendedLesson(learnerOf(data));
   const running = latestUnfinished(data.quizzes);
-  const runningLesson = running ? LESSONS.find((l) => l.id === running.lessonId) : undefined;
+  const runningLesson = running ? getLesson(running.lessonId) : undefined;
   const dateLabel = new Date(`${today}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
 
   return (
@@ -124,21 +130,13 @@ export function HomeScreen() {
                 value={summary.total ? Math.round(summary.accuracy) : '—'}
                 unit={summary.total ? '%' : undefined}
                 tone={summary.total ? accuracyTone(summary.accuracy) : undefined}
-                hint={`${summary.total.toLocaleString()} hands`}
+                hint={`${summary.total.toLocaleString()} ${summary.total === 1 ? 'hand' : 'hands'}`}
               />
               <StatTile label="Streak" value={streak} icon={BoltIcon} hint={`Best ${data.bestStreak}`} />
             </div>
-            <div className="mt-5">
-              <div className="eyebrow mb-2 text-muted">Training mode</div>
-              <ModePicker value={mode} />
-            </div>
-            <div className="mt-4 flex flex-col gap-2.5 sm:flex-row">
-              <LinkButton href={href('/train')} variant="primary" size="lg" className="sm:px-10" trailingIcon={<ArrowRightIcon />}>
-                Start training · {MODE_INFO[mode].label}
-              </LinkButton>
-              <LinkButton href={href('/postflop')} size="lg">
-                Postflop drills
-              </LinkButton>
+            <div className="mt-5 grid gap-2.5 sm:grid-cols-2">
+              <SectionLink section="preflop" session={openPreflopSession(data)} />
+              <SectionLink section="postflop" session={openPostflopSession(data)} />
             </div>
           </div>
         </Card>
@@ -149,17 +147,17 @@ export function HomeScreen() {
               <ListRow
                 icon={BookIcon}
                 title={`Resume quiz · question ${questionNumber(running)}/${running.items.length}`}
-                subtitle={`Lesson ${LESSONS.indexOf(runningLesson) + 1}: ${runningLesson.title}`}
+                subtitle={`${lessonPlace(runningLesson.id)}: ${runningLesson.title}`}
                 href={href('/learn', { lesson: runningLesson.id, step: 'quiz' })}
               />
             </Card>
           ) : (
-            lessonsDone < LESSONS.length && (
+            nextLesson && (
               <Card padding="sm" className="animate-slide-up" style={stagger(4, 60)}>
                 <ListRow
                   icon={BookIcon}
-                  title={lessonsDone === 0 ? 'Start the course' : `Continue learning · ${completionPercent(LESSON_IDS, data.lessons)}%`}
-                  subtitle={`Lesson ${LESSONS.indexOf(nextLesson) + 1}: ${nextLesson.title}`}
+                  title={lessonsDone === 0 ? 'Start the course' : `Continue learning · ${completionPercent(COURSE, data.lessons)}%`}
+                  subtitle={`${lessonPlace(nextLesson.id)}: ${nextLesson.title}`}
                   href={href('/learn', { lesson: nextLesson.id })}
                 />
               </Card>
@@ -186,8 +184,8 @@ export function HomeScreen() {
       {/* Quick drills */}
       <section aria-label="Quick drills" className="space-y-5">
         {DRILL_GROUPS.map((group, g) => (
-          <div key={group.title}>
-            <SectionHeader title={`Quick drills · ${group.title}`} />
+          <div key={group.section}>
+            <SectionHeader title={`${SECTION_INFO[group.section].title} drills`} />
             <div className={cx('grid grid-cols-2 gap-2.5 sm:grid-cols-3', group.columns)}>
               {group.drills.map((d, i) => (
                 <DrillCard key={d.link} {...d} index={g * 6 + i} />

@@ -9,9 +9,10 @@ import type { Position } from '../poker/positions';
 import type { ActionKind, SpotType } from '../poker/spots';
 import type { PostflopData } from '../postflop/types';
 import type { SoundSettings } from '../sound/types';
+import type { TrainChoices } from '../train/train';
 
 export interface Settings {
-  /** Last chosen training mode (used by "Start training"). */
+  /** Last chosen training mode. */
   mode: TrainingMode;
   /** Custom mode: spot types to deal. */
   spotTypes: SpotType[];
@@ -23,9 +24,11 @@ export interface Settings {
   /** Learn: open every lesson regardless of progress. */
   unlockAllLessons: boolean;
   sound: SoundSettings;
+  /** What's picked on the Train screen. */
+  train: TrainChoices;
 }
 
-export const DATA_VERSION = 5;
+export const DATA_VERSION = 6;
 
 /** A trainer session, saved so it survives visiting another tab or reloading. One per drill. */
 export interface TrainerSnapshot {
@@ -73,4 +76,7 @@ export interface AppData {
   // ── v5: postflop ──
   /** Postflop answers and trainer sessions. Kept apart from history, rating and checkups. */
   postflop: PostflopData;
+  // ── v6: lesson tracks ──
+  /** Lessons that were already open before there were tracks; they stay open whatever their track needs. */
+  openLessons: string[];
 }

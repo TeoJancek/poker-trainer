@@ -27,7 +27,7 @@ import {
   type QuizRun,
 } from './quiz';
 
-const MIXED_LESSONS = ['positions-grid', 'sizing', 'bb-defense', 'mistakes'];
+const MIXED_LESSONS = ['positions-grid', 'sizing', 'pot-odds', 'bb-defense', 'mistakes'];
 
 describe('lesson quiz content', () => {
   for (const lesson of LESSONS) {

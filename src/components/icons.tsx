@@ -37,6 +37,14 @@ export const PlayIcon = (p: IconProps) => (
   </svg>
 );
 export const CardsIcon = PlayIcon;
+/** Three cards side by side: a flop. */
+export const BoardIcon = (p: IconProps) => (
+  <svg {...base(p)}>
+    <rect x="2.5" y="7" width="5.4" height="10" rx="1.3" />
+    <rect x="9.3" y="7" width="5.4" height="10" rx="1.3" />
+    <rect x="16.1" y="7" width="5.4" height="10" rx="1.3" />
+  </svg>
+);
 export const GridIcon = (p: IconProps) => (
   <svg {...base(p)}>
     <rect x="3" y="3" width="7" height="7" rx="1.5" />
