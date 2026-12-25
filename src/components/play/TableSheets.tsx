@@ -75,6 +75,27 @@ export function TableMenu({ session, toppingUp, onTopUp, onLeave, onClose }: { s
   );
 }
 
+export function LeaveHandSheet({ onConfirm, onClose }: { onConfirm: () => void; onClose: () => void }) {
+  return (
+    <Sheet
+      title="Leave during this hand?"
+      eyebrow="Cash game"
+      onClose={onClose}
+      footer={
+        <div className="grid grid-cols-2 gap-2.5">
+          <Button onClick={onClose}>Finish the hand</Button>
+          <Button variant="danger" onClick={onConfirm}>
+            Leave now
+          </Button>
+        </div>
+      }
+    >
+      <p className="text-body text-muted">This hand isn’t over: chips you already put in are lost, and the hand won’t be in your review.</p>
+      <p className="mt-3 text-caption text-faint">Need a break? Just go back: the table waits for you.</p>
+    </Sheet>
+  );
+}
+
 /** Also used by the Play section, before a new Sit & Go replaces the running one. */
 export function GiveUpSheet({ hands, confirm, onConfirm, onClose }: { hands: number; confirm: string; onConfirm: () => void; onClose: () => void }) {
   return (

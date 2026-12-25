@@ -138,20 +138,24 @@ export function finishHand<T extends PlaySession>(session: T, now: number, rando
   if (session.game === 'cash') {
     seats = seats.map((s) => {
       if (!s.style) return s;
-      if (s.stack > BOT_LEAVES_ABOVE) return replacementBot(seats, s, CASH_BUY_IN, random);
       return s.stack < BOT_TOP_UP_BELOW ? { ...s, stack: CASH_BUY_IN } : s;
     });
+    // One at a time, so that two newcomers never get the same name.
+    for (const s of seats) if (s.style && s.stack > BOT_LEAVES_ABOVE) seats = seats.map((x) => (x.id === s.id ? replacementBot(seats, s, CASH_BUY_IN, random) : x));
     const button = nextButton(seats.map((s) => ({ ...s, stack: 1 })), session.button); // nobody leaves a cash table
     return { session: { ...next, seats, button } as unknown as T, hand: done };
   }
 
-  // Out together: whoever started the hand with fewer chips finishes lower.
-  const busted = hand.seats.filter((s) => after.get(s.id) === 0).sort((a, b) => a.stack - b.stack);
+  // Out together: whoever started the hand with fewer chips finishes lower. A tie goes hero's way.
+  const busted = hand.seats.filter((s) => after.get(s.id) === 0).sort((a, b) => a.stack - b.stack || Number(a.id === HERO_ID) - Number(b.id === HERO_ID));
   const out = [...session.out, ...busted.map((s) => s.id)];
   const left = seats.filter((s) => s.stack > 0);
   const heroOut = out.indexOf(HERO_ID);
+  // Heads-up the button pays the small blind. Whoever just paid the big blind gets it, so nobody pays that twice in a row.
+  const bigBlind = hand.seats[(hand.button + (hand.seats.length === 2 ? 1 : 2)) % hand.seats.length].id;
+  const button = left.length === 2 && after.get(bigBlind)! > 0 ? seats.findIndex((s) => s.id === bigBlind) : nextButton(seats, session.button);
   const place = heroOut >= 0 ? TABLE_SIZE - heroOut : left.length === 1 ? 1 : undefined;
-  return { session: { ...next, seats, out, button: nextButton(seats, session.button), ...(place ? { place } : {}) } as unknown as T, hand: done };
+  return { session: { ...next, seats, out, button, ...(place ? { place } : {}) } as unknown as T, hand: done };
 }
 
 /** Back to 100bb between hands: a rebuy after going broke, or a top-up. */
@@ -175,6 +179,9 @@ export const sngResult = (session: SngSession, now: number): SngResult | null =>
   session.place ? { id: session.id, ts: now, hands: session.hands, place: session.place, prize: sngPrize(session.place) } : null;
 
 // ───────────── Statistics ─────────────
+
+/** bb/100 is shown from here on: before this, one pot makes it thousands. */
+export const MIN_HANDS_FOR_RATE = 20;
 
 export interface CashStats {
   sessions: number;

@@ -84,7 +84,7 @@ export function BetControls({ state, legal, m, onAct }: { state: GameState; lega
                 aria-label={`${p.label}, ${money(p.to, m)}`}
                 aria-keyshortcuts={p.id === 'allin' ? 'A' : undefined}
                 onClick={() => setTo(p.to)}
-                className="ds-chip h-9! min-w-0! flex-1 px-1! text-[13px]!"
+                className="ds-chip hit-44 relative h-9! min-w-0! flex-1 px-1! text-[13px]!"
               >
                 {p.label}
               </button>
@@ -115,7 +115,7 @@ export function BetControls({ state, legal, m, onAct }: { state: GameState; lega
 function StepButton({ direction, disabled, onClick }: { direction: 1 | -1; disabled: boolean; onClick: () => void }) {
   const Icon = direction > 0 ? PlusIcon : MinusIcon;
   return (
-    <button type="button" disabled={disabled} onClick={onClick} aria-label={direction > 0 ? 'More' : 'Less'} className={cx(buttonClass({ size: 'sm', iconOnly: true }), 'size-9! shrink-0')}>
+    <button type="button" disabled={disabled} onClick={onClick} aria-label={direction > 0 ? 'More' : 'Less'} className={cx(buttonClass({ size: 'sm', iconOnly: true }), 'hit-44 relative size-9! shrink-0')}>
       <Icon width={17} height={17} strokeWidth={2.4} />
     </button>
   );

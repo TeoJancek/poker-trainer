@@ -105,8 +105,8 @@ describe('the pace', () => {
 
   it('varies the thinking time inside its range, the same for the same decision', () => {
     const times = Array.from({ length: 200 }, (_, i) => thinkTime({ id: `h${i}`, actions: 'f' }, 'normal'));
-    expect(Math.min(...times)).toBeGreaterThanOrEqual(600);
-    expect(Math.max(...times)).toBeLessThanOrEqual(1100);
+    expect(Math.min(...times)).toBeGreaterThanOrEqual(550);
+    expect(Math.max(...times)).toBeLessThanOrEqual(1000);
     expect(new Set(times).size).toBeGreaterThan(50);
     expect(thinkTime({ id: 'h1', actions: 'f' }, 'normal')).toBe(times[1]);
     expect(thinkTime({ id: 'h1', actions: 'f' }, 'fast')).toBeLessThanOrEqual(300);

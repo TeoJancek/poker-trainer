@@ -437,17 +437,18 @@ export function savePlayHand(hand: HandRecord): void {
 }
 
 /** One graded decision counts like other training, unless it was an obvious hand played well. */
-function withPlayDecision(data: AppData, { grade: g }: Decision, now: number): AppData {
+/** `id` is the same in every tab that finishes this hand, so an answer is never counted twice. */
+function withPlayDecision(data: AppData, id: string, { grade: g }: Decision, now: number): AppData {
   const t = g.training;
   if (t?.kind === 'preflop') {
     const spot = getSpot(t.spotId);
     const graded = gradeAnswer(t.spotId, t.hand, t.action, { source: 'play' }, now);
     if (!spot || !graded || (graded.result !== 'mistake' && !isCheckupCandidate(spot, t.hand))) return data;
-    return withAnswer(data, graded.record);
+    return withAnswer(data, { ...graded.record, id });
   }
   if (t?.kind === 'postflop') {
     const { kind: _kind, ...answer } = t;
-    return withPostflopAnswer(data, { id: newId(), ts: now, source: 'play', ...answer, equity: Math.round(t.equity * 100) / 100 });
+    return withPostflopAnswer(data, { id, ts: now, source: 'play', ...answer, equity: Math.round(t.equity * 100) / 100 });
   }
   return data;
 }
@@ -463,7 +464,7 @@ export function finishPlayHand(hand: HandRecord): boolean {
   const done = finishHand({ ...session, hand }, now, cryptoRandom);
   if (!done) return false;
   let next = withSession(state, done.session);
-  for (const decision of done.hand.decisions) next = withPlayDecision(next, decision, now);
+  for (const decision of done.hand.decisions) next = withPlayDecision(next, `${hand.id}:${decision.index}`, decision, now);
   const result = done.session.game === 'sng' ? sngResult(done.session, now) : null;
   setState({
     ...next,

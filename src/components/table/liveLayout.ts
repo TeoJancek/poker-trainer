@@ -46,14 +46,15 @@ export function liveLayout(aspect: number): LiveLayout {
     const x = (value: number) => (mirrored ? width - value : value);
     return { seat: at(x(side), y), bet: at(x(inner), bet), dealer: at(x(inner + 2.2), dealer) };
   };
-  const upperBet = pot - 10.5;
+  // On a wide table the top seat's bet is just as high as these would be, so they move down a little.
+  const upperBet = extra > 0 ? pot - 10.5 : pot - 5.5;
   const lowerBet = board + BOARD_HEIGHT / 2 + 5 + extra * 0.05;
   const slots: SlotLayout[] = [
     { seat: at(middle, height - HERO_HEIGHT / 2), bet: at(middle, heroTop - 4 - extra * 0.05), dealer: at(middle + 26, height - 5.5) },
     sideSlot(lower, lowerBet, lower + 7, false),
     sideSlot(upper, upperBet, upper + 9.5, false),
     // On a wide table there's no room between this seat and the pot, but plenty beside it.
-    { seat: at(middle, SEAT.height / 2), bet: extra > 0 ? at(middle, SEAT.height + 3 + extra * 0.12) : at(middle + 25, SEAT.height - 1), dealer: at(middle - 14.5, 17) },
+    { seat: at(middle, SEAT.height / 2), bet: extra > 0 ? at(middle, SEAT.height + 3 + extra * 0.12) : at(middle + 25, SEAT.height - 3), dealer: at(middle - 14.5, 17) },
     sideSlot(upper, upperBet, upper + 9.5, true),
     sideSlot(lower, lowerBet, lower + 7, true),
   ];

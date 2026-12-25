@@ -89,6 +89,27 @@ describe('play mode in the store', () => {
     expect(saved()).toEqual(getAppData());
   });
 
+  it('counts a decision once when two tabs finish the same hand', () => {
+    replaceAll(defaultData());
+    startPlay('cash');
+    dealPlayHand('cash');
+    const before = getAppData();
+    const training = { kind: 'preflop', spotId: 'RFI:UTG', hand: '72o', action: 'raise' } as const;
+    let played = playOut(before.play.cash!.hand!);
+    played = { ...played, decisions: [{ index: 0, street: 'preflop', grade: { ...GOOD, result: 'mistake', cost: 1, training } }] };
+    const inOneTab = () => {
+      replaceAll(before);
+      finishPlayHand(played);
+      return changesBetween(before, getAppData());
+    };
+    const [a, b] = [inOneTab(), inOneTab()];
+    const both = applyChanges(applyChanges(before, a!), b!);
+    expect(both.history).toHaveLength(1);
+    expect(both.play.hands).toHaveLength(1);
+    expect(both.rating).toBeLessThan(before.rating);
+    expect(applyChanges(before, a!).rating).toBe(both.rating);
+  });
+
   it('merges hands from two tabs and drops damaged parts without losing the rest', () => {
     replaceAll(defaultData());
     startPlay('cash');

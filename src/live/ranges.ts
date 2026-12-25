@@ -25,7 +25,7 @@ const STYLE: Record<BotStyle | 'human', { call: readonly [number, number]; raise
   nit: { call: [0.85, 0.6], raise: 0.7, bluff: [0.25, 0.08], trap: 0.8 },
   tag: { call: [0.98, 0.62], raise: 1, bluff: [0.65, 0.4], trap: 1 },
   lag: { call: [1.05, 0.65], raise: 1.4, bluff: [1, 0.65], trap: 1.15 },
-  station: { call: [1.5, 1], raise: 0.35, bluff: [0.15, 0.03], trap: 0.5 },
+  station: { call: [1.5, 1.25], raise: 0.35, bluff: [0.15, 0.03], trap: 0.5 },
 };
 const onStreet = (pair: readonly [number, number], street: PostflopStreet) => pair[street === 'river' ? 1 : 0];
 

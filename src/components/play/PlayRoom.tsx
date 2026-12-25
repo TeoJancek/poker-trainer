@@ -17,15 +17,14 @@ import { emptyModel, liveModel, resultText } from './model';
 import { PlayHeader } from './PlayHeader';
 import type { Scene } from './scene';
 import { SngEnd } from './SessionEnd';
-import { GiveUpSheet, TableMenu } from './TableSheets';
+import { GiveUpSheet, LeaveHandSheet, TableMenu } from './TableSheets';
 import { actionSentence, handName, money, ordinal, signed, type Money } from './text';
+import { PUSH_FOLD_BB } from './sizing';
 import { usePlayHand, type PlayTable } from './usePlayHand';
 import { usePlaySounds } from './usePlaySounds';
 
 /** The final hand stays in view for a moment before the result covers it. */
 const END_DELAY_MS = 2200;
-/** Stacks up to this many big blinds are played all-in or fold. */
-const PUSH_FOLD_BB = 15;
 
 /** What just happened, in one sentence. */
 function lastEvent(state: GameState, shown: number, names: readonly string[], m: Money): string {
@@ -97,8 +96,8 @@ export function PlayRoom({ session, onLeave, onAgain }: { session: PlaySession; 
 
   const leave = () => {
     settle();
-    const { sng } = getAppData().play;
-    if (session.game === 'sng' && sng && !sng.place) setGivingUp(true);
+    const { sng, cash } = getAppData().play;
+    if (session.game === 'sng' ? sng && !sng.place : cash?.hand && cash.hand.decisions.length > 0) setGivingUp(true);
     else onLeave();
   };
 
@@ -136,10 +135,11 @@ export function PlayRoom({ session, onLeave, onAgain }: { session: PlaySession; 
     controls = <BetControls key={`${hand.id}:${hand.actions}`} state={state} legal={viewOf(hand, state).legal} m={m} onAct={table.act} />;
   } else if (mode === 'broke') {
     controls = (
-      <div className="flex h-full animate-fade-in flex-col justify-end gap-3 text-center" data-testid="broke">
+      <div className="flex h-full animate-fade-in flex-col justify-end gap-2.5 text-center" data-testid="broke">
+        {graded && <CoachCard graded={graded} m={m} onOpen={open} className="shrink-0 text-left short:hidden wide:hidden" />}
         <div>
           <p className="text-heading text-ink">Out of chips</p>
-          <p className="mt-0.5 text-caption text-muted">It happens to everyone. Chips are free here, so take another 100bb.</p>
+          <p className="mt-0.5 text-caption text-muted">Chips are free here: take another 100bb.</p>
         </div>
         <Button variant="primary" size="lg" fullWidth onClick={rebuy} leadingIcon={<PlusIcon />}>
           Rebuy 100bb
@@ -213,7 +213,7 @@ export function PlayRoom({ session, onLeave, onAgain }: { session: PlaySession; 
             </div>
           )}
         </div>
-        {hand && <LevelNotice key={hand.id} hand={hand} />}
+        {hand && !scene?.board.length && <LevelNotice key={hand.id} hand={hand} />}
       </div>
 
       <div
@@ -236,9 +236,10 @@ export function PlayRoom({ session, onLeave, onAgain }: { session: PlaySession; 
         {announcement(table)}
       </p>
 
-      {ended && place !== undefined && session.game === 'sng' && <SngEnd session={session} place={place} onAgain={onAgain} />}
+      {ended && place !== undefined && session.game === 'sng' && !reading && !menu && <SngEnd session={session} place={place} onAgain={onAgain} />}
       {menu && <TableMenu session={session} toppingUp={table.toppingUp} onTopUp={topUp} onLeave={() => (setMenu(false), leave())} onClose={() => setMenu(false)} />}
-      {givingUp && <GiveUpSheet hands={session.hands} confirm="Give up" onConfirm={onLeave} onClose={() => setGivingUp(false)} />}
+      {givingUp && session.game === 'cash' && <LeaveHandSheet onConfirm={onLeave} onClose={() => setGivingUp(false)} />}
+      {givingUp && session.game === 'sng' && <GiveUpSheet hands={session.hands} confirm="Give up" onConfirm={onLeave} onClose={() => setGivingUp(false)} />}
       {reading && <GradeSheet graded={reading} m={m} onClose={() => setReading(null)} />}
     </div>
   );
@@ -274,7 +275,7 @@ function Over({ hand, state, scene, table, waiting, onWait, onNext, children }: 
 function LevelNotice({ hand }: { hand: HandRecord }) {
   const [show, setShow] = useState(hand.game === 'sng' && hand.number > 1 && (hand.number - 1) % HANDS_PER_LEVEL === 0 && blindLevel(hand.number - 1).level !== blindLevel(hand.number - 2).level);
   useEffect(() => {
-    const timer = setTimeout(() => setShow(false), 3000);
+    const timer = setTimeout(() => setShow(false), 2200);
     return () => clearTimeout(timer);
   }, []);
   if (!show) return null;

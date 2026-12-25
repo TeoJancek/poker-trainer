@@ -145,8 +145,8 @@ export function preflopChances(step: PreflopStep, match: ChartMatch | null, styl
   const order = deep ? PLAY_ORDER : ALLIN_ORDER;
   const share = clamp((1.1 - 2 * odds) * s.call, 0.05, 0.9);
   const conts = fillTop(range, share, order);
-  // Raising again after a raise and a re-raise is nearly always the very top.
-  const best = fillTop(range, clamp(share * (raises.length > 1 ? 0.12 : 0.25) * s.raise, 0.015, 0.5), order);
+  // Raising again after a raise and a re-raise is nearly always the very top. After even more raises there's little else left.
+  const best = fillTop(range, clamp(share * (raises.length > 2 ? 0.5 : raises.length > 1 ? 0.12 : 0.25) * s.raise, 0.015, 0.5), order);
   // Chances, not weights: back to a share of what was there.
   const chance = (part: Float64Array) => part.map((x, i) => (range[i] > 0 ? x / range[i] : 0));
   return raised ? chance(best) : chance(conts).map((x, i) => x * (range[i] > 0 ? 1 - 0.7 * (best[i] / range[i]) : 1));

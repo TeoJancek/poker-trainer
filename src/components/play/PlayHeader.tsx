@@ -1,7 +1,7 @@
 /** The line above the table: back, how the session is going, the hand review and the settings. */
 import type { ReactNode } from 'react';
 import { ChevronLeftIcon, GearIcon, LinkButton, ListIcon, Button, buttonClass, cx } from '../../design';
-import { CASH_BIG_BLIND, SNG_PAYOUTS, TABLE_SIZE, blindLevel, cashNet, cashStats, sngPrize } from '../../play/session';
+import { CASH_BIG_BLIND, MIN_HANDS_FOR_RATE, SNG_PAYOUTS, TABLE_SIZE, blindLevel, cashNet, cashStats, sngPrize } from '../../play/session';
 import { HERO_ID, type CashSession, type PlaySession, type SngSession } from '../../play/types';
 import { href } from '../../router';
 import { hubHref } from '../../train/train';
@@ -23,9 +23,6 @@ function Stat({ label, value, className }: { label: string; value: ReactNode; cl
     </div>
   );
 }
-
-/** bb/100 is shown from here on: before this, one pot makes it thousands. */
-export const MIN_HANDS_FOR_RATE = 20;
 
 function CashStatsRow({ session }: { session: CashSession }) {
   const { hands, net, per100 } = cashStats([{ hands: session.hands, net: cashNet(session) }]);

@@ -1,10 +1,11 @@
 /** After the last hand: the place in a Sit & Go, or how a cash session went. */
+import { useEffect, useRef } from 'react';
 import { Button, Celebration, ChipsIcon, IconBadge, LinkButton, StatTile, TrophyIcon, MedalIcon } from '../../design';
-import { cashStats, sngPrize, SNG_BUY_IN, TABLE_SIZE } from '../../play/session';
+import { MIN_HANDS_FOR_RATE, cashStats, sngPrize, SNG_BUY_IN, TABLE_SIZE } from '../../play/session';
 import type { CashResult, SngSession } from '../../play/types';
 import { hubHref } from '../../train/train';
 import { formatAmount } from '../table/describe';
-import { MIN_HANDS_FOR_RATE, reviewHref } from './PlayHeader';
+import { reviewHref } from './PlayHeader';
 import { ordinal, plural } from './text';
 
 const HEADLINE: Record<number, string> = { 1: 'You won the Sit & Go!', 2: 'Second place, in the money' };
@@ -12,9 +13,19 @@ const HEADLINE: Record<number, string> = { 1: 'You won the Sit & Go!', 2: 'Secon
 /** Covers the finished table. */
 export function SngEnd({ session, place, onAgain }: { session: SngSession; place: number; onAgain: () => void }) {
   const prize = sngPrize(place);
+  const cover = useRef<HTMLDivElement>(null);
+  // Only this card can be reached while it covers the table.
+  useEffect(() => {
+    const behind = [...(cover.current?.parentElement?.children ?? [])].filter((el): el is HTMLElement => el !== cover.current && el instanceof HTMLElement && !el.inert);
+    for (const el of behind) el.inert = true;
+    cover.current?.querySelector('button')?.focus({ preventScroll: true });
+    return () => {
+      for (const el of behind) el.inert = false;
+    };
+  }, []);
   return (
-    <div className="absolute inset-0 z-40 grid animate-fade place-items-center overflow-y-auto bg-overlay p-4 backdrop-blur-sm">
-      <section aria-labelledby="sng-end" className="ds-card ds-card-accent relative w-full max-w-sm animate-scale-in overflow-hidden p-6 text-center shadow-raised short:p-4">
+    <div ref={cover} className="absolute inset-0 z-40 grid animate-fade place-items-center overflow-y-auto bg-overlay p-4 backdrop-blur-sm">
+      <section role="dialog" aria-modal="true" aria-labelledby="sng-end" className="ds-card ds-card-accent relative w-full max-w-sm animate-scale-in overflow-hidden p-6 text-center shadow-raised short:p-4">
         {prize > 0 && <Celebration playKey={session.id} variant="confetti" />}
         <IconBadge icon={place === 1 ? TrophyIcon : place === 2 ? MedalIcon : ChipsIcon} tone={prize > 0 ? 'warning' : 'neutral'} size="xl" className="short:hidden" />
         <p className="eyebrow mt-4 text-mint short:mt-0">

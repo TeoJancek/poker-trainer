@@ -7,7 +7,7 @@ import { LineChart } from '../../design/charts/LineChart';
 import { Chip, SegmentedControl } from '../../design/Controls';
 import { EmptyState, ListRow } from '../../design/Layout';
 import { ProgressRing } from '../../design/Progress';
-import { SNG_STACK } from '../../play/session';
+import { MIN_HANDS_FOR_RATE, SNG_STACK } from '../../play/session';
 import { HERO_SEAT, type HandRecord, type PlayData } from '../../play/types';
 import { CheckCircleIcon, CheckIcon, ChevronDownIcon, ChipsIcon, SearchIcon, TrophyIcon } from '../icons';
 import { plural } from '../report/format';
@@ -245,7 +245,7 @@ function BiggestMistakes({ list, graded, params, fourColor }: { list: GradedDeci
 
 function resultTile({ cash, sngs }: HandsSummary): { value: string; hint: string; tone: string } {
   if (cash) {
-    const per100 = `${signedBb(cash.per100)} per 100 hands`;
+    const per100 = cash.hands < MIN_HANDS_FOR_RATE ? 'Cash game' : `${signedBb(cash.per100)} per 100 hands`;
     return { value: signedBb(cash.net), hint: sngs.length ? `${per100}, cash games only` : per100, tone: cash.net > 0 ? 'text-success' : cash.net < 0 ? 'text-danger' : 'text-ink' };
   }
   if (sngs.length === 1) {

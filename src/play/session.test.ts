@@ -179,6 +179,29 @@ describe('Sit & Go', () => {
     expect(done.session.place).toBe(3);
   });
 
+  it('never makes a player pay the big blind twice in a row when two are left', () => {
+    // Three players: seat 0 on the button, 1 in the small and 2 in the big blind. Each of them can be the one who goes out.
+    for (const loser of [0, 1, 2]) {
+      const session = newSng('s', 1, rng(3));
+      const seats = session.seats.map((s, i) => ({ ...s, stack: i === loser ? 500 : i < 3 ? 4250 : 0 }));
+      const cards = [0, 1, 2].flatMap((i) => (i === loser ? [0, 14] : i === (loser + 1) % 3 ? [48, 49] : [6, 21]));
+      const board = [33, 38, 43, 28, 8];
+      const dealt = dealHand({ ...session, seats, out: seats.slice(3).map((s) => s.id), button: 0 }, 'h', 1, [...cards, ...board, ...fullDeck().filter((c) => !cards.includes(c) && !board.includes(c))]);
+      let hand = dealt.hand!;
+      for (let state = handState(hand); state.toAct !== null; state = handState(hand)) {
+        const plays = state.toAct === loser || state.toAct === (loser + 1) % 3;
+        const { legal } = viewOf(hand, state);
+        hand = withAction(hand, legalize(!plays ? { type: 'fold' } : legal.raise && state.toAct === loser ? { type: 'raise', to: 500 } : legal.call ? { type: 'call' } : { type: 'check' }, legal));
+      }
+      const next = finishHand({ ...dealt, hand }, 2)!.session;
+      if (next.seats[loser].stack > 0) continue;
+      expect(next.seats.filter((s) => s.stack > 0)).toHaveLength(2);
+      const bigBlind = next.seats.findIndex((s, i) => s.stack > 0 && i !== next.button);
+      expect(next.seats[next.button].stack).toBeGreaterThan(0);
+      expect(bigBlind, `loser ${loser}`).not.toBe(2);
+    }
+  });
+
   it('sums up results', () => {
     const r = (place: number) => ({ id: `${place}`, ts: 1, hands: 30, place, prize: sngPrize(place) });
     expect(sngStats([])).toEqual({ played: 0, wins: 0, cashed: 0, net: 0, averagePlace: null });

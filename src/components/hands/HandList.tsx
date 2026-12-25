@@ -16,7 +16,7 @@ const Row = memo(function Row({ hand, params, fourColor }: { hand: HandRecord; p
   const board = replay?.final.board ?? [];
   return (
     <li className="[contain-intrinsic-size:auto_64px] [content-visibility:auto]">
-      <a href={handHref(hand, params)} className="flex min-h-16 items-center gap-3 px-3.5 py-2 transition-colors duration-150 active:bg-surface-2 sm:px-4 can-hover:hover:bg-surface-2">
+      <a href={handHref(hand, params)} className="flex min-h-16 items-center gap-2.5 px-3.5 sm:gap-3 py-2 transition-colors duration-150 active:bg-surface-2 sm:px-4 can-hover:hover:bg-surface-2">
         <MiniCards cards={hand.cards.slice(0, 2)} fourColor={fourColor} />
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-2">
@@ -34,11 +34,11 @@ const Row = memo(function Row({ hand, params, fourColor }: { hand: HandRecord; p
         <span className="hidden sm:block">
           <MiniCards size="xs" cards={board} fourColor={fourColor} />
         </span>
-        <span className="w-20 shrink-0 text-right">
+        <span className="shrink-0 text-right sm:w-20">
           <span className={cx('num block text-[0.9375rem] font-bold', net > 0 ? 'text-success' : net < 0 ? 'text-danger' : 'text-muted')}>{signedAmount(hand, net)}</span>
           {hand.game === 'sng' && net !== 0 && <span className="num block text-[11.5px] text-faint">{bbText(hand, Math.abs(net))}</span>}
         </span>
-        <ChevronRightIcon width={16} height={16} strokeWidth={2.2} className="-ml-1 shrink-0 text-faint" />
+        <ChevronRightIcon width={16} height={16} strokeWidth={2.2} className="-ml-1 hidden shrink-0 text-faint sm:block" />
       </a>
     </li>
   );

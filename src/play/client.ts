@@ -7,7 +7,7 @@ import { handState, viewOf } from './table';
 import type { HandRecord, LiveGrade } from './types';
 import type { PlayRequest, PlayResponse } from './worker';
 
-const TIMEOUT_MS = 4000;
+const TIMEOUT_MS = 2500;
 const MAX_FAILURES = 3;
 
 interface Job {

@@ -207,7 +207,7 @@ function facingBet(t: Table): GameAction {
   if (river && style !== 'station' && hand.group !== 'air') margin -= style === 'nit' ? 0.03 : 0.07;
   if (style === 'nit') margin += 0.05 * Math.max(0, facing - 0.5);
   // A station calls with any piece of the board; with nothing at all it lets go more easily.
-  if (style === 'station') margin = hand.group === 'air' ? -0.02 : margin - (facing <= 0.8 ? 0.05 : 0);
+  if (style === 'station') margin = hand.group === 'air' ? -0.02 : margin - (facing <= 0.8 ? 0.05 : 0) - (river && call.amount <= stake * 0.4 ? 0.12 : 0);
   if (onBubble(view) && call.amount > stake * 0.4) margin += s.bubble;
   // Loose is one thing, but for a big part of the stack everyone thinks twice.
   if (margin < 0 && call.amount > stake * 0.4) margin *= style === 'station' ? 0.75 : 0.25;

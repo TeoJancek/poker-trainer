@@ -7,6 +7,7 @@
  *    value with better hands, raise only with the best ones.
  */
 import type { TableView } from '../bots/types';
+import { evaluate7 } from '../engine/evaluator';
 import type { GameAction } from '../engine/types';
 import type { LiveGrade } from '../play/types';
 import type { Result } from '../poker/grading';
@@ -18,12 +19,15 @@ import { seedFrom, seededRng } from '../postflop/random';
 import { readBoard, readHand } from '../postflop/reading';
 import type { HandReading, PostflopChoice, PostflopOption, PostflopSituation, PostflopStreet } from '../postflop/types';
 import { drillSpot } from './drillSpot';
+import { COMBO_A, COMBO_B } from './hands';
 import { chartPositions } from './preflopLine';
-import { gradeOptions, onBubble, priceOf, tell, type PricedOption } from './priced';
+import { gradeOptions, priceOf, prizeMargin, prizeNote, tell, type PricedOption } from './priced';
 import { readTable, styledDefence } from './ranges';
 import { dealOut, priceBet, shareOf, type Answer } from './sample';
 import { actionText, allInTo, atMost, atTheTable, capitalize, costOf, money, pct, sized } from './text';
 
+/** Bets of this share of what can be lost count as all-in, like the buttons do (`sized`). */
+const NEARLY_ALL = 0.8;
 const FRACTION = { b33: 0.33, b50: 0.5, b75: 0.75, b100: 1 } as const;
 type BetChoice = keyof typeof FRACTION;
 const isBet = (c: PostflopChoice): c is BetChoice => c in FRACTION;
@@ -31,9 +35,18 @@ const wagers = (a: GameAction): a is GameAction & { to: number } => a.type === '
 const seedOf = (view: TableView) => seedFrom(`${view.hole.join()}:${view.board.join()}:${view.events.length}:${view.pot}`);
 
 export function gradePostflop(view: TableView, action: GameAction): LiveGrade {
-  const drill = drillSpot(view, action);
-  if (drill) return gradeDrill(view, action, drill.id, drill.choice);
   const opponents = view.players.filter((p) => p.seat !== view.seat && !p.folded);
+  const drill = drillSpot(view, action);
+  if (!drill) return gradeLive(view, action, opponents);
+  const drilled = gradeDrill(view, action, drill.id, drill.choice);
+  // The drills are about a solid opponent. Against a nit or a station the answer can be another one, and then it's no training.
+  const style = view.styles[opponents[0].seat];
+  if (style !== 'nit' && style !== 'station') return drilled;
+  const live = gradeLive(view, action, opponents);
+  return live.result === drilled.result ? { ...live, training: drilled.training } : live;
+}
+
+function gradeLive(view: TableView, action: GameAction, opponents: TableView['players']): LiveGrade {
   const { call } = view.legal;
   if (call && (call.allIn || !view.legal.raise) && (call.allIn || opponents.every((p) => p.allIn))) return gradeCall(view, action);
   return opponents.length === 1 ? gradeHeadsUp(view, action, opponents[0].seat) : gradeMultiway(view, action);
@@ -73,21 +86,30 @@ function gradeDrill(view: TableView, action: GameAction, id: string, choice: Pos
 
 // ───────────── A call that ends the betting ─────────────
 
+/** On the river: no two cards beat hero. */
+function unbeatable({ hole, board }: TableView): boolean {
+  if (board.length < 5) return false;
+  const [a, b, c, d, e] = board;
+  const mine = evaluate7(hole[0], hole[1], a, b, c, d, e);
+  const known = [...hole, ...board];
+  return COMBO_A.every((x, i) => known.includes(x) || known.includes(COMBO_B[i]) || evaluate7(x, COMBO_B[i], a, b, c, d, e) <= mine);
+}
+
 function gradeCall(view: TableView, action: GameAction): LiveGrade {
   const random = seededRng(seedOf(view));
   const ranges = readTable(view).ranges.flatMap((r, seat) => (r && seat !== view.seat ? [r] : []));
   const equity = ranges.length === 1 ? equityByCombo(view.hole, view.board, ranges[0], random).total : shareOf(dealOut(view.hole, view.board, ranges, 10_000, random));
   const { call, pot, need } = priceOf(view);
-  const bubble = onBubble(view) && call >= 0.6 * view.players[view.seat].stack && call >= 3 * view.bigBlind;
-  const ev = (equity - (bubble ? 0.03 : 0)) * (pot + call) - call;
+  const margin = prizeMargin(view);
+  const ev = (equity - margin) * (pot + call) - call;
   const options: PricedOption[] = [
-    { move: 'fold', ev: 0, text: 'Fold' },
+    // The best possible hand is never a fold, also when the board gives it to everyone.
+    { move: 'fold', ev: 0, text: 'Fold', ...(ev > 0 && unbeatable(view) ? { limit: 'mistake' as const } : {}) },
     { move: 'call', ev, text: 'Call' },
   ];
   const taken = options[action.type === 'fold' ? 0 : 1];
   const { best, result } = gradeOptions(options, taken, pot + call);
-  const close = Math.round(equity * 100) - Math.round(need * 100) < 10;
-  const note = bubble && close ? 'With 3 players left and 2 paid, call a little tighter: going out now pays nothing.' : undefined;
+  const note = prizeNote(view, margin, equity, need);
   return {
     result,
     basis: 'equity',
@@ -111,7 +133,7 @@ function situation(view: TableView, villainSeat: number): PostflopSituation {
   const heroBet = me.streetBet / bb;
   const villainBet = Math.min(villain.streetBet, me.streetBet + me.stack) / bb;
   const heroStack = me.stack / bb;
-  const allIn = heroBet + heroStack;
+  const allIn = reachOf(view) / bb;
   const total = pot / bb;
   const options: PostflopOption[] = [];
   const add = (choice: PostflopChoice, label: string, to: number) => options.push({ choice, label, to, adds: Math.max(0, to - heroBet) });
@@ -119,13 +141,13 @@ function situation(view: TableView, villainSeat: number): PostflopSituation {
     add('fold', 'Fold', 0);
     add('call', 'Call', heroBet + call / bb);
     if (view.legal.raise) {
-      if (3 * villainBet < 0.8 * allIn) add('raise', 'Raise', 3 * villainBet);
+      if (3 * villainBet < NEARLY_ALL * allIn) add('raise', 'Raise', 3 * villainBet);
       add('allin', 'All-in', allIn);
     }
   } else {
     add('check', 'Check', 0);
     if (view.legal.bet || view.legal.raise) {
-      for (const [choice, size] of Object.entries(FRACTION) as [BetChoice, number][]) if (size * total < 0.8 * allIn) add(choice, choice, Math.max(1, size * total));
+      for (const [choice, size] of Object.entries(FRACTION) as [BetChoice, number][]) if (size * total < NEARLY_ALL * allIn) add(choice, choice, Math.max(1, size * total));
       add('allin', 'All-in', allIn);
     }
   }
@@ -157,7 +179,7 @@ function gradeHeadsUp(view: TableView, action: GameAction, villainSeat: number):
   // Which option hero's action counts as. Its real size is used in the numbers.
   let choice: PostflopChoice = wagers(action) ? 'allin' : action.type;
   let ratio = 0;
-  if (wagers(action) && action.to < 0.9 * reachOf(view)) {
+  if (wagers(action) && action.to < NEARLY_ALL * reachOf(view)) {
     ratio = action.to / bb / spot.pot;
     const near = spot.options.filter((o) => (spot.toCall > 0 ? o.choice === 'raise' : isBet(o.choice)));
     if (near.length) {
@@ -189,6 +211,11 @@ function gradeHeadsUp(view: TableView, action: GameAction, villainSeat: number):
   if (choice === 'allin' && spot.toCall === 0 && result !== 'mistake' && equityWhenCalled < 0.5 && foldFrequency < 0.3) {
     // Not a bluff, just the last few chips.
     explanation = `You have only ${money(view, reachOf(view) - spot.heroBet * bb)} left to bet into ${money(view, view.pot)}: villain folds about ${pct(foldFrequency)} of the time and you have ${pct(equityWhenCalled)} equity when called.${numbers.best === choice ? '' : ` ${choiceText(view, numbers.best)} is a little better.`}`;
+  }
+  if (result !== 'correct' && choiceText(view, numbers.best) === actionText(view, action)) {
+    // Two options that are the same button at this stack.
+    result = 'correct';
+    explanation = explain(numbers.options.find((o) => o.choice === numbers.best)!, { spot, hand, texture, numbers });
   }
   const same = numbers.best === choice && result === 'correct';
   return {

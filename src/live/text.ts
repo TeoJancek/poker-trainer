@@ -51,8 +51,11 @@ export function sized(view: TableView, to: number): GameAction | null {
   return { type, to: rounded >= 0.8 * max ? max : Math.round(rounded) };
 }
 
+/** The most an OK action can cost: when the numbers say more, they are about as unsure as the grade. */
+const MAX_OK_COST = 3;
+
 /** Big blinds for LiveGrade.cost: nothing for a good action, and always something for the others. */
-export const costOf = (result: Result, bb: number): number => (result === 'correct' ? 0 : Math.max(result === 'mixed' ? 0.1 : 0.2, round1(bb)));
+export const costOf = (result: Result, bb: number): number => (result === 'correct' ? 0 : result === 'mixed' ? Math.min(MAX_OK_COST, Math.max(0.1, round1(bb))) : Math.max(0.2, round1(bb)));
 
 /** The lower of two grades. */
 export const atMost = (result: Result, limit: Result): Result => {

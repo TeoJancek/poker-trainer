@@ -361,14 +361,14 @@ A postflop leak needs at least 8 answers in the same kind of spot (from your las
 
 Live grades are **coach advice, not solver output**, and use the first of these that fits:
 
-1. **A drill's question.** Preflop spots with a chart (six players, 60bb or more, normal bet sizes) and postflop spots that match a drill exactly get that drill's grade. Only these count in your history and leaks.
+1. **A drill's question.** Preflop spots with a chart (six players, 60bb or more, normal bet sizes) and postflop spots that match a drill exactly get that drill's grade. Only these count in your history and leaks. Against a Nit or a Station the live model decides, and the answer only counts when it agrees with the drill.
 2. **The nearest chart.** Other preflop spots borrow the closest chart: fewer players, unusual sizes, shorter stacks. With two players left, the coach opens about 74% of hands on the button.
 3. **Push or fold.** First in with 15bb or less: all-in or fold, from tables made with `node scripts/push-fold.mjs`.
 4. **Price.** Calling an all-in, or facing a raise with a short stack: your equity against the hands they are likely to have, compared with the pot odds.
 5. **Postflop.** Heads-up uses the same model as the drills, with the ranges read from this hand and the bot's style. With more players, every option is priced against all of them.
 
 What's approximate:
-- The push/fold tables assume equal stacks, no antes and at most one caller, and count chips, not prizes. Near the money the only adjustment is a slightly tighter call when three players are left.
+- The push/fold tables assume equal stacks, no antes and at most one caller, and count chips, not prizes. Calling an all-in in a Sit & Go does look at the prizes (ICM): close to the money you need more equity than the pot odds say.
 - What a bot can hold is an estimate from its style and actions. The coach never sees its cards.
 - The cost of a mistake in bb is a rough estimate, meant to put the biggest ones on top.
 

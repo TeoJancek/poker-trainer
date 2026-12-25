@@ -3,6 +3,9 @@ import { potTotal } from '../../engine/game';
 import type { GameState, LegalActions } from '../../engine/types';
 import type { PlayGame } from '../../play/types';
 
+/** Stacks up to this many big blinds are played all-in or fold. */
+export const PUSH_FOLD_BB = 15;
+
 export interface SizePreset {
   id: string;
   label: string;
@@ -77,5 +80,8 @@ export function sizingFor(state: GameState, legal: LegalActions, game: PlayGame)
     presets.push({ ...wish, to });
   }
   presets.push({ id: 'allin', label: 'All-in', to: range.max });
-  return { type, ...fit, presets, initial: clampSize(rounded(first, step), range) };
+  // With a short stack the first move is all-in or fold.
+  const me = state.players[legal.seat];
+  const short = state.street === 'preflop' && me.stack + me.totalBet <= PUSH_FOLD_BB * bigBlind;
+  return { type, ...fit, presets, initial: short ? range.max : clampSize(rounded(first, step), range) };
 }

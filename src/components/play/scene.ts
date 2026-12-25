@@ -179,7 +179,7 @@ export function winningCards(hole: readonly CardId[], board: readonly CardId[]):
 // ───────────── Pace ─────────────
 
 const PACE = {
-  normal: { deal: 900, street: 750, runout: 1150, show: 750, paid: 1000, fold: 550, think: [600, 500] },
+  normal: { deal: 900, street: 750, runout: 1150, show: 750, paid: 1000, fold: 550, think: [550, 400] },
   fast: { deal: 420, street: 300, runout: 550, show: 320, paid: 450, fold: 240, think: [190, 110] },
 } as const satisfies Record<PlaySpeed, Record<string, number | readonly [number, number]>>;
 

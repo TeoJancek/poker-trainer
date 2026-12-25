@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fullDeck, shuffle } from '../engine/deck';
+import type { BotStyle } from '../bots/types';
 import type { GameAction } from '../engine/types';
 import { SNG_LEVELS, dealHand, newCash, newSng } from '../play/session';
 import { handState, legalize, viewOf, withAction } from '../play/table';
@@ -11,6 +12,7 @@ import { analyze } from '../postflop/analyze';
 import { seededRng } from '../postflop/random';
 import { gradeDecision } from '.';
 import { callLimit, shoveLimit } from './pushFold';
+import { prizeShare } from './priced';
 import { readRanges } from './ranges';
 import { spotView, type Setup } from './testUtils';
 import { actionText } from './text';
@@ -86,7 +88,57 @@ describe('two players left', () => {
     expect(gradeOf(open('As Ah'), FOLD).result).toBe('mistake');
     expect(gradeOf(open('7s 2d'), FOLD)).toMatchObject({ result: 'correct', best: 'Fold', cost: 0 });
     expect(gradeOf(open('7s 2d'), raise(2.5)).result).toBe('mistake');
-    expect(gradeOf(open('Kd 4c'), raise(40)).result).toBe('mixed');
+    expect(gradeOf(open('Kd 4c'), raise(40))).toMatchObject({ result: 'mistake', best: 'Raise to 250' });
+  });
+});
+
+describe('prizes', () => {
+  it('knows what stacks are worth when two of three get paid', () => {
+    const even = [3000, 3000, 3000];
+    for (const i of [0, 1, 2]) expect(prizeShare(even, i)).toBeCloseTo(1 / 3, 6);
+    expect(prizeShare([9000, 0, 0], 0)).toBeCloseTo(0.65, 6);
+    const uneven = [5000, 3000, 1000];
+    expect(uneven.reduce((sum, _, i) => sum + prizeShare(uneven, i), 0)).toBeCloseTo(1, 6);
+    // Doubling up doesn't double your share.
+    expect(prizeShare([6000, 0, 3000], 0)).toBeLessThan(2 / 3);
+  });
+
+  it('calls all-ins tighter near the money', () => {
+    const bubble: Setup = { hole: 'As 7d', players: 3, button: 1, stacks: 12, actions: 'f r1200', game: 'sng' };
+    expect(gradeOf(bubble, FOLD)).toMatchObject({ result: 'correct', best: 'Fold' });
+    expect(gradeOf({ ...bubble, game: 'cash' }, CALL)).toMatchObject({ result: 'correct', best: 'Call' });
+  });
+});
+
+describe('what the review found', () => {
+  it('lets the worst hands go in the big blind with a short stack, and defends the good ones', () => {
+    const facing = (hole: string, stacks: number): Setup => ({ hole, button: 4, stacks, actions: 'f f f r200 f', game: 'sng' });
+    for (const stacks of [10, 15, 20]) {
+      for (const hole of ['7s 2d', '3s 2d', '9s 4d']) expect(gradeOf(facing(hole, stacks), FOLD).result, `${hole} ${stacks}`).not.toBe('mistake');
+      for (const hole of ['7s 2d', '3s 2d']) expect(gradeOf(facing(hole, stacks), raise(stacks)).result, `${hole} ${stacks}`).toBe('mistake');
+      for (const hole of ['As Jd', '9s 9d', 'Ks Qs']) expect(gradeOf(facing(hole, stacks), FOLD).result, `${hole} ${stacks}`).toBe('mistake');
+    }
+  });
+
+  it('calls a deep all-in with an ordinary hand a mistake', () => {
+    for (const [hole, button, actions] of [['7s 6s', 0, 'f f f'], ['Ks Jd', 3, ''], ['As Js', 3, '']] as const) expect(gradeOf({ hole, button, actions }, raise(100)).result, hole).toBe('mistake');
+  });
+
+  it("doesn't recommend bluffing a calling station", () => {
+    const river = (style: BotStyle): Setup => ({ hole: '6s 5h', board: 'Ts 9s 2d Kh Ad', button: 0, actions: 'f f f r250 f c x b250 c x b600 c x', style });
+    expect(gradeOf(river('tag'), bet(17)).result).toBe('correct');
+    expect(gradeOf(river('station'), bet(13)).result).toBe('mistake');
+    expect(gradeOf(river('station'), CHECK)).toMatchObject({ result: 'correct', best: 'Check' });
+  });
+
+  it('never folds the best possible hand, also when the board gives it to everyone', () => {
+    const royal: Setup = { hole: '2s 3h', board: 'Ad Kd Qd Jd Td', button: 4, stacks: 50, actions: 'f f f r250 f c x x x x x b4750' };
+    expect(gradeOf(royal, FOLD)).toMatchObject({ result: 'mistake', best: 'Call' });
+    expect(gradeOf(royal, CALL).result).toBe('correct');
+  });
+
+  it('never lets an OK decision cost more than a few big blinds', () => {
+    expect(gradeOf({ hole: 'As Ah', button: 3, actions: '' }, raise(100))).toMatchObject({ result: 'mixed', cost: 3 });
   });
 });
 

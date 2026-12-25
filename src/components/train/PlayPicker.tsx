@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Badge, Card, ListIcon, ListRow, SectionHeader, StatTile, type Tone } from '../../design';
 import { BOT_STYLES, BOT_STYLE_INFO, type BotStyle } from '../../bots/types';
-import { HANDS_PER_LEVEL, SNG_STACK, cashStats, cashResult, sngStats } from '../../play/session';
+import { HANDS_PER_LEVEL, MIN_HANDS_FOR_RATE, SNG_STACK, cashStats, cashResult, sngStats } from '../../play/session';
 import type { PlayGame } from '../../play/types';
 import { href, openHref } from '../../router';
 import { startPlay, updateSettings, useAppData } from '../../state/store';
@@ -110,7 +110,7 @@ export function PlayPicker() {
             tiles={[
               ['Hands', cashTotals.hands.toLocaleString('en-US')],
               ['bb won', cashTotals.hands ? signed(cashTotals.net) : '—', toneOf(cashTotals.net)],
-              ['bb/100', cashTotals.per100 === null ? '—' : signed(Math.round(cashTotals.per100 * 10) / 10), toneOf(cashTotals.per100)],
+              ['bb/100', cashTotals.per100 === null || cashTotals.hands < MIN_HANDS_FOR_RATE ? '—' : signed(Math.round(cashTotals.per100 * 10) / 10), toneOf(cashTotals.hands < MIN_HANDS_FOR_RATE ? null : cashTotals.per100)],
             ]}
           />
           <Results

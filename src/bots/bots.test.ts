@@ -67,7 +67,7 @@ describe('bots against bots', () => {
 
   beforeAll(() => {
     const random = seededRng(2);
-    for (let table = 0; table < 48; table++) {
+    for (let table = 0; table < 60; table++) {
       const heroStyle = BOT_STYLES[table % 4];
       let session = newCash('s', 1, random);
       session = { ...session, seats: session.seats.map((s, i) => (i ? s : { ...s, style: heroStyle })) };

@@ -17,13 +17,15 @@ import { seedFrom, seededRng } from '../postflop/random';
 import type { RangeArrays } from '../postflop/strength';
 import { ALLIN_ORDER, CLASS_SIZE, PLAY_ORDER, classIndex, classOf } from './hands';
 import { chartFor, chartPositions, preflopLine, startStacks, type ChartMatch, type PreflopSpot } from './preflopLine';
-import { gradeOptions, onBubble, priceOf, tell, type PricedOption } from './priced';
+import { gradeOptions, priceOf, prizeMargin, prizeNote, tell, type PricedOption } from './priced';
 import { MAX_TABLE_BB, PUSH_FOLD_BB, shoveLimits } from './pushFold';
 import { readTable } from './ranges';
 import { dealOut, priceBet, shareOf, type Answer } from './sample';
 import { actionText, allInTo, an, atMost, bbText, costOf, from, money, pct, sized, where } from './text';
 
 const SAMPLES = 8000;
+/** Below this many big blinds a raise is answered with all-in, fold or a careful call, not with the 100bb charts. */
+const RESHOVE_BB = 25;
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
 const isRaise = (a: GameAction): a is GameAction & { to: number } => a.type === 'bet' || a.type === 'raise';
 
@@ -41,7 +43,7 @@ export function gradePreflop(view: TableView, action: GameAction): LiveGrade {
   if (!match) return gradePriced(view, spot, hand, action);
   if (last) {
     const size = spot.price / view.bigBlind / match.spot.line[match.spot.line.length - 1].to;
-    const shallow = spot.effective <= PUSH_FOLD_BB || (spot.raises.length > 1 && spot.effective < 50);
+    const shallow = spot.effective <= RESHOVE_BB || (spot.raises.length > 1 && spot.effective < 50);
     if (shallow || size > 1.6 || size < 0.75) return gradePriced(view, spot, hand, action);
   }
   return gradeChart(view, spot, match, hand, action);
@@ -57,7 +59,7 @@ function chartCost(result: Result, spot: PreflopSpot, bigBlind: number, hand: Ha
   const bb = added / bigBlind;
   // Giving up a good hand, playing it too slowly, or putting chips in with a weak one.
   const worth = strength * (Math.min(pot, 4) + 0.4 * Math.max(0, pot - 4));
-  const full = kind === 'fold' ? 0.25 + 1.3 * worth : kind === 'check' || kind === 'limp' || (kind === 'call' && strength > 0.3) ? 0.3 + 0.6 * worth : Math.min(bb, 12) * 0.25 + Math.max(0, bb - 12) * 0.3;
+  const full = kind === 'fold' ? 0.25 + 1.3 * worth : kind === 'check' || kind === 'limp' || (kind === 'call' && strength > 0.3) ? 0.3 + 0.6 * worth : Math.min(bb, 12) * 0.25 + Math.max(0, bb - 12) * 0.12;
   return costOf(result, result === 'mixed' ? full * 0.3 : full);
 }
 
@@ -105,9 +107,10 @@ function gradeChart(view: TableView, spot: PreflopSpot, match: ChartMatch, hand:
     const jam = action.to >= Math.min(allInTo(view), stack);
     const ratio = action.to / raiseTo;
     if (jam ? !canJam : ratio > 1.6 && !(canJam && action.to >= 0.6 * stack)) {
-      size = `${jam ? 'All-in is' : `${money(view, action.to)} is`} far bigger than needed: worse hands fold and better ones don't. ${actionText(view, good)} is enough.`;
+      size = `${jam ? 'All-in is' : `${money(view, action.to)} is`} far bigger than needed: worse hands fold and better ones don't. ${actionText(view, good)} is enough${freqs[raiseKind] > 50 ? '' : ' when you do play it'}.`;
     } else if (!jam && ratio < 0.67) size = `${money(view, action.to)} is small: it gives the others a good price to call. ${actionText(view, good)} is better.`;
-    if (size) result = atMost(result, 'mixed');
+    // Risking a deep stack to win a few big blinds is a mistake; only the very best hands get away with it.
+    if (size) result = atMost(result, jam && stack - raiseTo > RESHOVE_BB * view.bigBlind && !isTop(hand) ? 'mistake' : 'mixed');
   }
 
   const main = chart.actions.map((a) => a.kind).reduce((a, b) => (freqs[b] > freqs[a] ? b : a));
@@ -126,6 +129,9 @@ function gradeChart(view: TableView, spot: PreflopSpot, match: ChartMatch, hand:
   const added = isRaise(action) ? action.to - spot.own : kind === 'call' ? view.legal.call!.amount : 0;
   return { result, basis: 'chart', best: actionText(view, best), explanation, cost: chartCost(result, spot, view.bigBlind, hand, limp ? 'limp' : kind, added), hand, ...training };
 }
+
+/** The ten best hands to be all-in with before the flop. */
+const isTop = (hand: HandClass) => ALLIN_ORDER.indexOf(classIndex(hand)) < 10;
 
 /** The raise we face is about the size the drill shows. */
 function normalPrice(view: TableView, spot: PreflopSpot, chart: Spot): boolean {
@@ -175,13 +181,19 @@ function chartReason(view: TableView, spot: PreflopSpot, chart: Spot, kind: Acti
 /** Shares of all hands: raise these, the next ones are close, the rest is folded. Common advice for deep heads-up play. */
 const HEADS_UP_OPEN = { raise: 0.74, close: 0.88 };
 
-function gradeHeadsUpOpen(view: TableView, spot: PreflopSpot, hand: HandClass, action: GameAction): LiveGrade {
+/** The share of all hands that play better than this one. */
+function shareBetter(hand: HandClass): number {
   const index = classIndex(hand);
   let better = 0;
   for (const i of PLAY_ORDER) {
     if (i === index) break;
     better += CLASS_SIZE[i] / 1326;
   }
+  return better;
+}
+
+function gradeHeadsUpOpen(view: TableView, spot: PreflopSpot, hand: HandClass, action: GameAction): LiveGrade {
+  const better = shareBetter(hand);
   const plays = better < HEADS_UP_OPEN.raise;
   const close = !plays && better < HEADS_UP_OPEN.close;
   const good = sized(view, 2.5 * view.bigBlind);
@@ -190,8 +202,8 @@ function gradeHeadsUpOpen(view: TableView, spot: PreflopSpot, hand: HandClass, a
   let explanation: string;
   if (isRaise(action)) {
     const big = action.to > 4 * view.bigBlind;
-    result = atMost(plays ? 'correct' : close ? 'mixed' : 'mistake', big ? 'mixed' : 'correct');
-    if (result === 'mistake') explanation = `${hand} is too weak to raise, even against one opponent. ${wins}`;
+    result = atMost(plays ? 'correct' : close ? 'mixed' : 'mistake', !big ? 'correct' : action.to > RESHOVE_BB * view.bigBlind && !isTop(hand) ? 'mistake' : 'mixed');
+    if (!plays && !close) explanation = `${hand} is too weak to raise, even against one opponent. ${wins}`;
     else if (big && good) explanation = `${hand} ${plays ? 'is a raise' : 'is close'} heads-up, but ${action.to >= allInTo(view) ? 'all-in' : money(view, action.to)} is far bigger than needed. ${plays ? `${actionText(view, good)} is enough.` : 'Folding is simpler.'}`;
     else explanation = `${hand} is ${plays ? 'a raise' : 'close between raising and folding'} on the button heads-up. ${wins}`;
   } else if (action.type === 'fold') {
@@ -216,7 +228,7 @@ function gradePushFold(view: TableView, spot: PreflopSpot, hand: HandClass, acti
   const reach = Math.min(allInTo(view), stack * view.bigBlind);
   const shoves = isRaise(action) && action.to >= reach;
   const nearly = isRaise(action) && !shoves && action.to >= 0.6 * reach;
-  const premium = ALLIN_ORDER.indexOf(classIndex(hand)) < 10;
+  const premium = isTop(hand);
 
   let result: Result;
   if (shoves || nearly) result = good ? 'correct' : limit >= 0.8 * stack ? 'mixed' : 'mistake';
@@ -293,7 +305,8 @@ function answers(view: TableView, opponents: number[], ranges: RangeArrays[], to
     const risk = Math.max(0, matched - own);
     if (price === 0) return { continues: new Float64Array(range.n).fill(1), price, risk };
     const odds = price / (pot + risk + price);
-    const share = clamp((1.25 - 1.9 * odds) * STICKY[view.styles[seat] ?? 'tag'], 0.05, 0.95);
+    // With a short stack the raiser has too much in the pot to fold often.
+    const share = clamp(((matched >= start[seat] && start[seat] <= RESHOVE_BB * view.bigBlind ? 1.45 : 1.25) - 1.9 * odds) * STICKY[view.styles[seat] ?? 'tag'], 0.05, 0.95);
     return { continues: topOf(range, share), price, risk };
   });
 }
@@ -325,10 +338,9 @@ function gradeForStack(view: TableView, spot: PreflopSpot, hand: HandClass, acti
   const { ranges } = committed(view, spot);
   const { call, pot, need } = priceOf(view);
   const equity = shareOf(dealOut(view.hole, [], ranges, SAMPLES, seededRng(seedOf(view))));
-  const risky = call >= 0.6 * view.players[view.seat].stack && call >= 3 * view.bigBlind;
-  const bubble = onBubble(view) && risky;
-  // Out in third place pays nothing. And whoever is still to act can wake up with a hand.
-  const margin = (bubble ? 0.04 : 0) + Math.min(0.03, 0.01 * spot.behind);
+  // Prizes make lost chips worth more. And whoever is still to act can wake up with a hand.
+  const prizes = prizeMargin(view);
+  const margin = prizes + Math.min(0.03, 0.01 * spot.behind);
   const ev = (equity - margin) * (pot + call) - call;
   const options: PricedOption[] = [
     { move: 'fold', ev: 0, text: 'Fold', ...(isPremium(hand) ? { limit: 'mistake' as const } : {}) },
@@ -339,7 +351,7 @@ function gradeForStack(view: TableView, spot: PreflopSpot, hand: HandClass, acti
   if (raises) options.push({ move: 'raise', ev: ev - 0.02 * pot, text: actionText(view, action), folds: 0, called: equity });
   const taken = options.find((o) => o.move === (raises ? 'raise' : action.type === 'call' ? 'call' : 'fold'))!;
   const { best, result } = gradeOptions(options, taken, pot + call);
-  const note = bubble && Math.round(equity * 100) - Math.round(need * 100) < 12 ? 'With 3 players left and 2 paid, call a little tighter: going out now pays nothing.' : undefined;
+  const note = prizeNote(view, prizes, equity, need);
   const story = { taken: raises ? { ...taken, move: 'call' as const } : taken, best, result, equity, need, open: false, note };
   const explanation = tell(story) + (raises && best.move !== 'fold' ? ' Raising keeps the players behind you out.' : '');
   return {
@@ -347,7 +359,8 @@ function gradeForStack(view: TableView, spot: PreflopSpot, hand: HandClass, acti
     basis: spot.effective <= PUSH_FOLD_BB ? 'pushfold' : 'equity',
     best: raises && result === 'correct' ? taken.text : best.text,
     explanation,
-    cost: costOf(result, Math.abs(best.ev - taken.ev) / view.bigBlind),
+    // Folding aces or kings is never right, but by these numbers it can be cheap.
+    cost: costOf(result, (best.ev - taken.ev) / view.bigBlind),
     hand,
     equity,
     potOdds: need,
@@ -368,11 +381,16 @@ function gradePriced(view: TableView, spot: PreflopSpot, hand: HandClass, action
   const behind = Math.max(0, stack - spot.price);
   // The less there is left to bet, the more of the equity counts.
   const base = (inPosition ? 0.95 : 0.84) + (hand.length === 2 || hand[2] === 's' ? 0.03 : 0);
-  const real = 1 - (1 - base) * clamp(behind / (3 * (pot + call)), 0, 1);
+  // Weak hands get least of it: they seldom hit well enough to stay in.
+  const rank = shareBetter(hand);
+  const playable = base - (inPosition ? 0.15 : 0.26) * clamp((rank - 0.2) / 0.7, 0, 1);
+  const real = 1 - (1 - playable) * clamp(behind / (1.5 * (pot + call)), 0, 1);
+  // Folding one of the worst hands is never a big mistake, however good the price looks.
+  const junk = rank > 0.6;
 
   const options: PricedOption[] = [];
-  if (view.legal.canFold) options.push({ move: 'fold', ev: 0, text: 'Fold', ...(isPremium(hand) ? { limit: 'mistake' as const } : {}) });
-  else options.push({ move: 'check', ev: equity * real * pot, text: 'Check', ...(ALLIN_ORDER.indexOf(classIndex(hand)) < 10 ? {} : { floor: 'mixed' as const }) });
+  if (view.legal.canFold) options.push({ move: 'fold', ev: 0, text: 'Fold', ...(isPremium(hand) ? { limit: 'mistake' as const } : junk ? { floor: 'mixed' as const } : {}) });
+  else options.push({ move: 'check', ev: equity * real * pot, text: 'Check', ...(isTop(hand) ? {} : { floor: 'mixed' as const }) });
   if (view.legal.call) {
     const ev = equity * real * (pot + call) - call;
     // A call that makes money is never a mistake, even when raising is better.
@@ -385,7 +403,7 @@ function gradePriced(view: TableView, spot: PreflopSpot, hand: HandClass, action
     const allIn = to >= 0.9 * stack;
     const priced = priceBet(deals, answers(view, opponents, ranges, to, pot), pot, allIn ? 1 : base, random);
     // Bluffing with nothing to fall back on is no plan, and with chips behind a raise should be ahead when called.
-    const limit: Result | undefined = priced.equityWhenCalled < 0.3 ? 'mistake' : !allIn && priced.equityWhenCalled < 0.5 ? 'mixed' : undefined;
+    const limit: Result | undefined = priced.equityWhenCalled < (allIn ? 0.34 : 0.3) ? 'mistake' : !allIn && priced.equityWhenCalled < 0.5 ? 'mixed' : undefined;
     return { move: 'raise', ev: priced.ev, text: actionText(view, raise), folds: priced.folds, called: priced.equityWhenCalled, ...(limit ? { limit } : {}) };
   };
   let taken: PricedOption | undefined;
