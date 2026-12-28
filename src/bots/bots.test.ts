@@ -121,7 +121,7 @@ describe('bots against bots', () => {
     const random = seededRng(3);
     const before = referee.decisions;
     let finished = 0;
-    for (let n = 0; n < 20; n++) {
+    for (let n = 0; n < 60; n++) {
       const heroStyle = BOT_STYLES[n % 4];
       let session = newSng('s', 1, random);
       const total = chips(session);
@@ -133,8 +133,8 @@ describe('bots against bots', () => {
       }
       if (session.place) finished++;
     }
-    expect(finished).toBe(20);
-    expect(referee.decisions - before).toBeGreaterThan(3000);
+    expect(finished).toBe(60);
+    expect(referee.decisions - before).toBeGreaterThan(9000);
   }, 60_000);
 
   it('plays by the same rules with the coach’s range reading, as in the app', () => {

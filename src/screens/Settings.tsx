@@ -281,8 +281,10 @@ export function SettingsScreen() {
         <SectionHeader title="About" />
         <p className="text-sm leading-relaxed text-muted">
           <b className="font-semibold text-ink">Streetwise</b> trains the whole hand in 6-max No-Limit Hold’em cash games: 100bb stacks, 2.5bb
-          opens (3bb from the SB). The preflop ranges are simplified approximations of GTO-style charts, and the postflop coach estimates
-          equity against likely ranges. Both are study advice, not solver output. Install the app from your browser’s share / install menu to
+          opens (3bb from the SB). The preflop ranges are simplified approximations of GTO-style charts. For
+          Sit & Gos there are ranges for 40, 25, 15 and 10bb (blinds 0.5/1bb, no ante): the 10bb ones are calculated, the others are
+          approximations. The postflop coach estimates
+          equity against likely ranges. All of it is study advice, not solver output. Install the app from your browser’s share / install menu to
           use it offline.
         </p>
       </Card>

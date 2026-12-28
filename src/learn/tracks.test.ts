@@ -13,7 +13,7 @@ describe('tracks', () => {
   it('put every lesson in exactly one track', () => {
     expect([...COURSE].sort()).toEqual(LESSONS.map((l) => l.id).sort());
     expect(new Set(COURSE).size).toBe(COURSE.length);
-    expect(TRACKS.map((t) => t.name)).toEqual(['Fundamentals', 'Preflop', 'Postflop']);
+    expect(TRACKS.map((t) => t.name)).toEqual(['Fundamentals', 'Preflop', 'Postflop', 'Short stacks']);
     expect(lessonPlace('vs-open')).toBe('Preflop · Lesson 2');
   });
 

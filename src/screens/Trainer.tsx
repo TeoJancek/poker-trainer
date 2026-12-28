@@ -5,6 +5,7 @@ import { TrainerSession } from '../components/TrainerSession';
 import { getLesson, lessonDrill } from '../learn/lessons';
 import { drillFromParams, type DrillConfig } from '../poker/drill';
 import { drillForMode, isTrainingMode } from '../poker/modes';
+import { DEFAULT_DEPTH, isDepth } from '../poker/sizes';
 import { useRoute } from '../router';
 import { getAppData, useSettings } from '../state/store';
 import type { Settings } from '../state/types';
@@ -15,7 +16,8 @@ function drillFor(params: URLSearchParams, settings: Settings): DrillConfig | un
   const lesson = getLesson(params.get('lesson') ?? '');
   if (lesson) return lessonDrill(lesson);
   const mode = params.get('mode');
-  if (isTrainingMode(mode)) return drillForMode(mode, settings);
+  const stack = Number(params.get('stack'));
+  if (isTrainingMode(mode)) return drillForMode(mode, settings, isDepth(stack) ? stack : DEFAULT_DEPTH);
   return drillFromParams(params);
 }
 
@@ -24,6 +26,7 @@ function drillFor(params: URLSearchParams, settings: Settings): DrillConfig | un
  * A link that names a preflop drill opens it:
  * #/train?resume=<key>    → a session in progress
  * #/train?mode=standard   → a training mode   ·   ?type=squeeze → spot types   ·   ?spot=vsOpen:BTN:CO → one spot
+ * Both take &stack=25 for a short stack.
  * #/train?lesson=rfi      → endless practice of a lesson's spots
  */
 export function TrainerScreen() {

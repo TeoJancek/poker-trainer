@@ -6,6 +6,8 @@ import type { ActionKind, Spot } from '../poker/spots';
 import { href } from '../router';
 import { RESULT_META } from '../design/Badge';
 import { CheckIcon, ChevronRightIcon, HalfIcon, SparkleIcon, XIcon } from './icons';
+import { DEFAULT_DEPTH, type Depth } from '../poker/sizes';
+import { RANGE_BASIS } from '../poker/ranges/basis';
 import { FrequencyBar, RangeGrid, RangeLegend } from './RangeGrid';
 import { TONE_CLASSES, cx } from './theme';
 
@@ -70,6 +72,16 @@ export function RememberLine({ text }: { text: string }) {
   );
 }
 
+/** Whether the range is calculated or approximated, and for which blinds. */
+export function RangeNote({ stack, className }: { stack: Depth; className?: string }) {
+  const { label, text } = RANGE_BASIS[stack];
+  return (
+    <p className={cx('text-caption text-muted', className)}>
+      <span className="font-semibold text-ink">{label}.</span> {text}
+    </p>
+  );
+}
+
 export function FeedbackPanel({
   spot,
   hand,
@@ -120,6 +132,7 @@ export function FeedbackPanel({
         </div>
         <RangeGrid range={getRange(spot.id)} highlight={hand} />
         <RangeLegend spot={spot} className="mt-3" />
+        {spot.stack !== DEFAULT_DEPTH && <RangeNote stack={spot.stack} className="mt-3" />}
       </div>
     </div>
   );

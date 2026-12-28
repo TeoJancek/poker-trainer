@@ -1,7 +1,8 @@
 /** Badges: definitions + evaluation. OWNER: Agent B. Pure functions. */
 import { QUIZ_LENGTH, type LessonProgressMap } from '../learn/progress';
 import { dailyStreak } from './daily';
-import { fixedLeaks } from './leaks';
+import { depthOf } from '../poker/history';
+import { fixedLeaks, previousReport } from './leaks';
 import type { BadgeId, DailyDayResult, EarnedBadges, LeakReport, LocalDate } from './types';
 
 export interface BadgeDef {
@@ -43,7 +44,10 @@ function anyLeakFixed(reports: readonly LeakReport[]): boolean {
   let fixed = leakFixedCache.get(reports);
   if (fixed === undefined) {
     const sorted = [...reports].sort((a, b) => a.createdAt - b.createdAt);
-    fixed = sorted.some((curr, i) => i > 0 && fixedLeaks(sorted[i - 1], curr).length > 0);
+    fixed = sorted.some((curr, i) => {
+      const prev = previousReport(sorted, depthOf(curr), i);
+      return prev !== undefined && fixedLeaks(prev, curr).length > 0;
+    });
     leakFixedCache.set(reports, fixed);
   }
   return fixed;

@@ -4,7 +4,8 @@
 import type { DealingMode } from './dealer';
 import type { DrillConfig } from './drill';
 import type { Position } from './positions';
-import { ADVANCED_SPOT_TYPES, CORE_SPOT_TYPES, type SpotType } from './spots';
+import { DEFAULT_DEPTH, type Depth } from './sizes';
+import { ADVANCED_SPOT_TYPES, CORE_SPOT_TYPES, spotTypesAt, type SpotType } from './spots';
 
 export const TRAINING_MODES = ['beginner', 'standard', 'advanced', 'custom'] as const;
 export type TrainingMode = (typeof TRAINING_MODES)[number];
@@ -36,7 +37,23 @@ export interface CustomSelection {
   positions: Position[];
 }
 
-export function drillForMode(mode: TrainingMode, custom: CustomSelection): DrillConfig {
+/**
+ * The chosen spot types that exist at a depth. Facing an all-in belongs to the spots it comes up in: against an open,
+ * in the big blind and after your own raise. When nothing is left, every type of that depth.
+ */
+export function typesForDepth(types: readonly SpotType[], stack: Depth): SpotType[] {
+  if (stack === DEFAULT_DEPTH) return [...types];
+  const facing = types.some((t) => t === 'vsOpen' || t === 'bbDefense' || t === 'vs3bet');
+  const kept = spotTypesAt(stack).filter((t) => types.includes(t) || (t === 'vsAllin' && facing));
+  return kept.length ? kept : spotTypesAt(stack);
+}
+
+export function drillForMode(mode: TrainingMode, custom: CustomSelection, stack: Depth = DEFAULT_DEPTH): DrillConfig {
+  const drill = deepDrillForMode(mode, custom);
+  return stack === DEFAULT_DEPTH ? drill : { ...drill, spotTypes: typesForDepth(drill.spotTypes, stack), stack };
+}
+
+function deepDrillForMode(mode: TrainingMode, custom: CustomSelection): DrillConfig {
   const label = MODE_INFO[mode].label;
   switch (mode) {
     case 'beginner':

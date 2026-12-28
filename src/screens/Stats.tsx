@@ -17,8 +17,10 @@ import {
   stagger,
 } from '../design';
 import { LESSONS } from '../learn/lessons';
+import { depthOf } from '../poker/history';
 import { POSITIONS } from '../poker/positions';
-import { SPOT_TYPES, SPOT_TYPE_LABELS, getSpot } from '../poker/spots';
+import { DEFAULT_DEPTH, DEPTHS } from '../poker/sizes';
+import { ALL_SPOT_TYPES, SPOT_TYPE_LABELS, getSpot } from '../poker/spots';
 import { currentStreak, groupBy, summarize, weakestSpots, type Summary } from '../poker/stats';
 import { href } from '../router';
 import { useAppData } from '../state/store';
@@ -59,6 +61,7 @@ export function StatsScreen() {
   const all = summarize(history);
   const last50 = summarize(history.slice(-50));
   const byType = groupBy(history, (r) => r.spotType);
+  const byStack = groupBy(history, (r) => String(depthOf(r)));
   const byPos = groupBy(history, (r) => r.hero);
   const lessonRecords = history.filter((r) => r.source === 'lesson');
   const byLesson = groupBy(lessonRecords, (r) => r.lessonId ?? '');
@@ -139,7 +142,7 @@ export function StatsScreen() {
           <div className="grid gap-4 md:grid-cols-2 lg:gap-5">
             <Card className="animate-slide-up" aria-labelledby="type-title">
               <SectionHeader id="type-title" title="By spot type" />
-              {SPOT_TYPES.map((t) => (
+              {ALL_SPOT_TYPES.filter((t) => t !== 'vsAllin' || byType.has(t)).map((t) => (
                 <Row key={t} label={SPOT_TYPE_LABELS[t]} summary={byType.get(t)} />
               ))}
             </Card>
@@ -150,6 +153,15 @@ export function StatsScreen() {
               ))}
             </Card>
           </div>
+
+          {[...byStack.keys()].some((k) => k !== String(DEFAULT_DEPTH)) && (
+            <Card className="animate-slide-up" aria-labelledby="stack-title">
+              <SectionHeader id="stack-title" title="By stack" />
+              {DEPTHS.filter((d) => byStack.has(String(d))).map((d) => (
+                <Row key={d} label={`${d}bb`} summary={byStack.get(String(d))} />
+              ))}
+            </Card>
+          )}
 
           {lessonRecords.length > 0 && (
             <Card className="animate-slide-up" aria-labelledby="lesson-title">

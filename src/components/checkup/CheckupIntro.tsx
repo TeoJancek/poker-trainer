@@ -22,10 +22,12 @@ import {
   stagger,
   type IconComponent,
 } from '../../design';
-import { CORE_SPOT_TYPES, SPOT_TYPE_LABELS } from '../../poker/spots';
+import { DEFAULT_DEPTH, type Depth } from '../../poker/sizes';
+import { CORE_SPOT_TYPES, SPOT_TYPE_LABELS, spotTypesAt } from '../../poker/spots';
 import { href } from '../../router';
 import { startCheckup, useAppData } from '../../state/store';
-import { agoText, formatDate, KIND_LABEL, LEAK_STATE_TONE, leakState, leakSummary } from '../report/format';
+import { StackPicker } from '../StackPicker';
+import { agoText, depthText, formatDate, KIND_LABEL, LEAK_STATE_TONE, leakState, leakSummary } from '../report/format';
 
 const LENGTHS: { kind: CheckupKind; title: string; minutes: number; note: ReactNode }[] = [
   { kind: 'full', title: 'Full', minutes: 10, note: 'The most reliable report' },
@@ -53,11 +55,13 @@ export function CheckupIntro() {
   const today = useToday();
   const [kind, setKind] = useState<CheckupKind>('full');
   const [scope, setScope] = useState<CheckupScope>('core');
+  const [stack, setStack] = useState<Depth>(DEFAULT_DEPTH);
+  const deep = stack === DEFAULT_DEPTH;
   const last = data.reports[data.reports.length - 1];
   const hands = CHECKUP_LENGTH[kind];
 
   const start = () => {
-    startCheckup(kind, scope);
+    startCheckup(kind, deep ? scope : 'all', stack);
     window.scrollTo(0, 0);
   };
 
@@ -111,18 +115,27 @@ export function CheckupIntro() {
           </fieldset>
 
           <fieldset>
+            <legend className="eyebrow mb-3 text-muted">Stack</legend>
+            <StackPicker value={stack} onChange={setStack} />
+          </fieldset>
+
+          <fieldset>
             <legend className="eyebrow mb-3 text-muted">Spots</legend>
-            <SegmentedControl
-              label="Spot types"
-              value={scope}
-              onChange={setScope}
-              options={[
-                { value: 'core', label: 'Core spots' },
-                { value: 'all', label: 'All spot types' },
-              ]}
-            />
-            <p className="mt-2.5 text-caption text-muted">
-              {scope === 'core'
+            {deep && (
+              <SegmentedControl
+                label="Spot types"
+                value={scope}
+                onChange={setScope}
+                options={[
+                  { value: 'core', label: 'Core spots' },
+                  { value: 'all', label: 'All spot types' },
+                ]}
+              />
+            )}
+            <p className={cx('text-caption text-muted', deep && 'mt-2.5')}>
+              {!deep
+                ? `${spotTypesAt(stack).map((t) => SPOT_TYPE_LABELS[t]).join(' · ')}: every spot with ${stack}bb.`
+                : scope === 'core'
                 ? `${CORE_SPOT_TYPES.map((t) => SPOT_TYPE_LABELS[t]).join(' · ')} — the spots that come up most.`
                 : 'Every spot type, including limpers, squeezes and 4-bets. Each type gets fewer hands.'}
             </p>
@@ -149,7 +162,7 @@ export function CheckupIntro() {
                     {formatDate(last.date, today)} · {last.score}% score
                   </div>
                   <div className="mt-1 flex flex-wrap gap-1.5">
-                    <Badge size="sm">{KIND_LABEL[last.kind]}</Badge>
+                    <Badge size="sm">{KIND_LABEL[last.kind]}{depthText(last)}</Badge>
                     <Badge size="sm" tone={LEAK_STATE_TONE[leakState(last)]}>
                       {leakSummary(last)}
                     </Badge>

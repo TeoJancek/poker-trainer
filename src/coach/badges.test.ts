@@ -6,7 +6,8 @@ import { BADGE_IDS, type DailyDayResult, type EarnedBadges, type Leak, type Leak
 
 // The real fixedLeaks (Agent A, leaks.ts) also checks the slice still has enough data; here a leak
 // counts as fixed when the next report simply doesn't flag it any more.
-vi.mock('./leaks', () => ({
+vi.mock('./leaks', async (original) => ({
+  ...(await original<typeof import('./leaks')>()),
   fixedLeaks: (prev: LeakReport, curr: LeakReport) => prev.leaks.filter((l) => !curr.leaks.some((c) => c.id === l.id)).map((l) => l.id),
 }));
 

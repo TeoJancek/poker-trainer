@@ -37,6 +37,8 @@ describe('spotBarActions', () => {
     expect(texts('bbVsLimp:BB:UTG')).toEqual([['Check', undefined], ['Raise to 4bb', 'adds 3bb']]);
     expect(texts('vs3bet:CO:BTN')[2]).toEqual(['4-bet to 19bb', 'adds 16.5bb']);
     expect(texts('vs4bet:BTN:CO')).toEqual([['Fold', undefined], ['Call', 'adds 11.5bb'], ['All-in 100bb', 'adds 92.5bb']]);
+    expect(texts('RFI:CO@15')).toEqual([['Fold', undefined], ['Raise to 2bb', 'adds 2bb'], ['All-in 15bb', 'adds 15bb']]);
+    expect(texts('vsAllin:BB:SB@10')).toEqual([['Fold', undefined], ['Call', 'adds 9bb']]);
   });
 
   it('keeps the action kinds and gives screen readers the full text', () => {

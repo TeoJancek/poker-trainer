@@ -8,7 +8,7 @@
  *       - training answers (trainer, lesson quizzes, Daily Drill leak hands), weight TRAINING_WEIGHT,
  *         but only the FIRST answer to each spot type per session (firstAnswersPerSession), only
  *         from the last TRAINING_WINDOW_DAYS, and only spot types inside the checkup's scope
- *         (a core checkup reports on core spots). Checkup and review answers never count as training.
+ *         (a core checkup reports on core spots) at the checkup's stack depth. Checkup and review answers never count as training.
  *     Every answer is re-graded against the CURRENT ranges and annotated with its hand group,
  *     IP/OOP, villain bucket, mistake direction and mistake cost.
  *  2. Slices. Answers are aggregated into slices of fixed shapes (SLICE_SHAPES): spot type, hero,
@@ -29,10 +29,11 @@
 import type { HandClass } from '../poker/cards';
 import type { DrillConfig } from '../poker/drill';
 import { RESULT_SCORE, grade, type Result } from '../poker/grading';
-import type { HistoryRecord } from '../poker/history';
+import { depthOf, type HistoryRecord } from '../poker/history';
 import { isInPositionPostflop, type Position } from '../poker/positions';
 import { getFrequencies, getRange, type ActionFrequencies } from '../poker/ranges';
-import { SPOTS, SPOT_TYPES, SPOT_TYPE_LABELS, entryRangeSpotId, getSpot, type ActionKind, type Spot, type SpotType } from '../poker/spots';
+import { DEFAULT_DEPTH, type Depth } from '../poker/sizes';
+import { SPOT_TYPE_LABELS, entryRangeSpotId, getSpot, spotTypesAt, spotsAt, type ActionKind, type Spot, type SpotType } from '../poker/spots';
 import { checkupSpotTypes } from './checkup';
 import {
   CHECKUP_WEIGHT,
@@ -56,7 +57,7 @@ import {
   TRAINING_WINDOW_DAYS, FIX_MIN_CHECKUP_HANDS, FIX_MIN_IMPROVEMENT_PP, GLOBAL_LEAK_DIRECTION_SHARE, GLOBAL_LEAK_MAX_ACCURACY } from './config';
 import { toLocalDate } from './dates';
 import { HAND_GROUP_LABELS, handGroup, handsInGroup } from './handGroups';
-import { DEFAULT_LESSON, SPOT_TYPE_LESSON, VILLAIN_BUCKET_LABELS, villainBucket } from './meta';
+import { VILLAIN_BUCKET_LABELS, lessonFor, villainBucket } from './meta';
 import {
   DIRECTIONS,
   type CheckupRun,
@@ -133,10 +134,10 @@ export function mistakeCost(spot: Spot, freqs: ActionFrequencies, action: Action
 /**
  * Training answers for the leak finder: only the FIRST answer to each spot type in each session
  * (sessions split at gaps > SESSION_GAP_MINUTES between consecutive answers of ANY source, in ts
- * order), within TRAINING_WINDOW_DAYS before `now`, excluding checkup and review answers.
+ * order), within TRAINING_WINDOW_DAYS before `now`, excluding checkup and review answers, at one stack depth.
  * Returned in time order.
  */
-export function firstAnswersPerSession(history: readonly HistoryRecord[], now: number): HistoryRecord[] {
+export function firstAnswersPerSession(history: readonly HistoryRecord[], now: number, stack: Depth = DEFAULT_DEPTH): HistoryRecord[] {
   const sorted = [...history].sort((a, b) => a.ts - b.ts);
   const cutoff = now - TRAINING_WINDOW_DAYS * 86_400_000;
   const gap = SESSION_GAP_MINUTES * 60_000;
@@ -146,7 +147,7 @@ export function firstAnswersPerSession(history: readonly HistoryRecord[], now: n
   for (const r of sorted) {
     if (lastTs !== undefined && r.ts - lastTs > gap) seen = new Set();
     lastTs = r.ts;
-    if (r.source === 'checkup' || r.source === 'review') continue;
+    if (r.source === 'checkup' || r.source === 'review' || depthOf(r) !== stack) continue;
     if (r.ts < cutoff || r.ts > now) continue;
     if (seen.has(r.spotType)) continue;
     seen.add(r.spotType);
@@ -207,6 +208,7 @@ const VILLAIN_NOUN: Record<SpotType, string> = {
   squeeze: 'opens',
   vs4bet: '4-bets',
   cold4bet: '3-bets',
+  vsAllin: 'all-ins',
 };
 const SHORT_BUCKET: Record<VillainBucket, string> = { early: 'early', late: 'late', blind: 'SB' };
 
@@ -221,6 +223,7 @@ const SITUATION: Record<SpotType, string> = {
   squeeze: 'facing an open and a call',
   vs4bet: 'facing a 4-bet',
   cold4bet: 'facing an open and a 3-bet',
+  vsAllin: 'facing an all-in',
 };
 
 /** Short human label, e.g. "Suited kings & queens · BB Defense vs late opens". */
@@ -266,6 +269,7 @@ const RAISE_WORDS: Record<SpotType, [string, string]> = {
   squeeze: ['squeeze', 'squeezing'],
   vs4bet: ['jam', 'going all-in'],
   cold4bet: ['cold 4-bet', 'cold 4-betting'],
+  vsAllin: ['go all-in with', 'going all-in'],
 };
 
 const join = (...parts: (string | undefined)[]) => parts.filter((p) => p && p.length).join(' ');
@@ -274,20 +278,22 @@ const join = (...parts: (string | undefined)[]) => parts.filter((p) => p && p.le
  * The leak as a lower-case clause, e.g. "you fold suited kings and queens in the BB vs
  * late-position opens too often". direction undefined → misses go several ways ("you misplay …").
  */
-function leakClause(f: SliceFilter, direction: Direction | undefined): string {
+function leakClause(f: SliceFilter, direction: Direction | undefined, stack: Depth = DEFAULT_DEPTH): string {
   const hands = f.handGroup ? HAND_GROUP_LABELS[f.handGroup].plural : undefined;
   const ctx = contextPhrase(f);
-  const [raiseVerb, raising] = f.spotType ? RAISE_WORDS[f.spotType] : ['raise', 'raising'];
+  // With 15bb or less a raise is mostly all-in, so the sentence doesn't name a size.
+  const [raiseVerb, raising] = f.spotType && !(stack <= 25 && f.spotType !== 'RFI') ? RAISE_WORDS[f.spotType] : ['raise', 'raising'];
   switch (direction) {
     case undefined:
       return hands ? join('you misplay', hands, ctx) : join('you make too many mistakes', ctx);
     case 'tooTight':
-      if (f.spotType === 'RFI') return join('you fold', hands ?? 'too many hands', ctx.replace(" when it's folded to you", ''), 'instead of opening');
+      if (f.spotType === 'RFI') return join('you fold', hands ?? 'too many hands', ctx.replace(" when it's folded to you", ''), stack === 10 ? 'instead of going all-in' : 'instead of opening');
       return hands ? join('you fold', hands, ctx, 'too often') : join('you fold too often', ctx);
     case 'tooLoose':
       if (f.spotType === 'RFI') return hands ? join('you open', hands, ctx.replace(" when it's folded to you", ''), 'too often') : join('you open too many hands', ctx.replace(" when it's folded to you", ''));
       if (f.spotType === 'cold4bet') return join('you cold 4-bet', hands ?? 'too many hands', ctx.replace(' facing an open and a 3-bet', ''), hands && 'too often');
       if (f.spotType === 'vsLimp') return join('you overlimp', hands ?? 'too many hands', ctx, hands && 'too often');
+      if (f.spotType === 'vsAllin') return join('you call', hands ? `with ${hands}` : 'too often', ctx, hands && 'too often');
       return hands ? join('you play', hands, ctx, 'too often') : join('you play too many hands', ctx);
     case 'tooPassive': {
       const passive = f.spotType === 'bbVsLimp' ? 'you check' : f.spotType === 'vsLimp' ? 'you overlimp' : 'you just call';
@@ -301,8 +307,8 @@ function leakClause(f: SliceFilter, direction: Direction | undefined): string {
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** Spots that match a filter's spot-side conditions (type, hero, villain bucket, IP/OOP). */
-function spotsMatching(filter: SliceFilter): Spot[] {
-  return SPOTS.filter(
+function spotsMatching(filter: SliceFilter, stack: Depth): Spot[] {
+  return spotsAt(stack).filter(
     (s) =>
       (filter.spotType === undefined || s.type === filter.spotType) &&
       (filter.hero === undefined || s.hero === filter.hero) &&
@@ -322,16 +328,17 @@ function dealable(spot: Spot, hand: HandClass): boolean {
  * only spot types that checkup covers (a Core checkup's "Big pairs" leak drills big pairs in RFI,
  * vs Open, BB Defense and vs 3-bet — not cold 4-bets).
  */
-export function drillForSlice(filter: SliceFilter, scope?: CheckupScope): DrillConfig {
-  const scopeTypes = scope ? checkupSpotTypes(scope) : [...SPOT_TYPES];
+export function drillForSlice(filter: SliceFilter, scope?: CheckupScope, stack: Depth = DEFAULT_DEPTH): DrillConfig {
+  const scopeTypes = scope ? checkupSpotTypes(scope, stack) : spotTypesAt(stack);
   const spotSide = filter.spotType !== undefined || filter.hero !== undefined || filter.villainBucket !== undefined || filter.inPosition !== undefined;
-  const spots = (spotSide ? spotsMatching(filter) : [...SPOTS]).filter((s) => scopeTypes.includes(s.type));
+  const spots = (spotSide ? spotsMatching(filter, stack) : [...spotsAt(stack)]).filter((s) => scopeTypes.includes(s.type));
   const drill: DrillConfig = {
     spotTypes: filter.spotType ? [filter.spotType] : spotSide ? [...new Set(spots.map((s) => s.type))] : [...scopeTypes],
     positions: filter.hero ? [filter.hero] : [],
+    ...(stack === DEFAULT_DEPTH ? {} : { stack }),
     label: `Fix: ${sliceLabel(filter)}`,
   };
-  if (drill.spotTypes.length === 0) drill.spotTypes = [...SPOT_TYPES];
+  if (drill.spotTypes.length === 0) drill.spotTypes = spotTypesAt(stack);
   if (spotSide && spots.length) drill.spotIds = spots.map((s) => s.id);
   if (filter.handGroup) {
     const hands = handsInGroup(filter.handGroup).filter((h) => spots.some((s) => dealable(s, h)));
@@ -351,7 +358,7 @@ export interface AnalyzeInput {
   /** Defaults to `report-${run.id}`. */
   id?: string;
   /**
-   * Optional: earlier reports (normally just the latest one). Their leaks' slices are always stored
+   * Optional: earlier reports at the same depth (normally just the latest one). Their leaks' slices are always stored
    * in this report's `slices`, so fixedLeaks(previous, thisReport) can judge every earlier leak.
    */
   previous?: readonly LeakReport[];
@@ -568,7 +575,13 @@ function examplesFor(s: Slice, answers: readonly Answer[], direction: Direction)
   return out;
 }
 
-function toLeak(s: Slice, overall: number, answers: readonly Answer[], scope: CheckupScope, gapOverride?: number): Leak {
+/** What a checkup covers. */
+interface Range {
+  scope: CheckupScope;
+  stack: Depth;
+}
+
+function toLeak(s: Slice, overall: number, answers: readonly Answer[], { scope, stack }: Range, gapOverride?: number): Leak {
   const gap = gapOverride ?? overall - s.accuracy;
   const mixed = mixedDirections(s.directions);
   const severityScoreValue = severityScore(gap, s.cost, s.hands);
@@ -586,14 +599,14 @@ function toLeak(s: Slice, overall: number, answers: readonly Answer[], scope: Ch
     direction,
     ...(mixed ? { mixed } : {}),
     title: dims(s.filter).length ? sliceLabel(s.filter) : 'Across the board',
-    sentence: `${capitalize(leakClause(s.filter, mixed ? undefined : direction))}${dims(s.filter).length ? '' : ' across the board'} — ${correctCount} of ${hands} correct.`,
+    sentence: `${capitalize(leakClause(s.filter, mixed ? undefined : direction, stack))}${dims(s.filter).length ? '' : ' across the board'} — ${correctCount} of ${hands} correct.`,
     hands: r1(s.hands),
     accuracy: r1(s.accuracy),
     gap: r1(gap),
     correctCount,
     examples,
-    drill: drillForSlice(s.filter, scope),
-    lessonId: lessonType ? SPOT_TYPE_LESSON[lessonType] : DEFAULT_LESSON,
+    drill: drillForSlice(s.filter, scope, stack),
+    lessonId: lessonFor(lessonType, stack),
   };
 }
 
@@ -654,9 +667,11 @@ export function analyzeLeaks({ run, history, now, id, previous = [] }: AnalyzeIn
   const checkupAnswers = answers.length;
   const checkupCredit = answers.reduce((sum, a) => sum + a.credit, 0);
   // Training answers (second source), restricted to the checkup's scope.
-  const scopeTypes = new Set(checkupSpotTypes(run.scope));
+  const stack = depthOf(run);
+  const range: Range = { scope: run.scope, stack };
+  const scopeTypes = new Set(checkupSpotTypes(run.scope, stack));
   let trainingHands = 0;
-  for (const r of firstAnswersPerSession(history, now)) {
+  for (const r of firstAnswersPerSession(history, now, stack)) {
     if (!scopeTypes.has(r.spotType)) continue;
     const spot = getSpot(r.spotId);
     if (!spot) continue;
@@ -681,10 +696,10 @@ export function analyzeLeaks({ run, history, now, id, previous = [] }: AnalyzeIn
         .filter((s) => isLeakSlice(s, overall))
         .sort((a, b) => severityScore(overall - b.accuracy, b.cost, b.hands) - severityScore(overall - a.accuracy, a.cost, a.hands) || a.shape - b.shape || a.key.localeCompare(b.key));
   const leaks = dedupe(flagged, answers)
-    .map((s) => toLeak(s, overall, answers, run.scope))
+    .map((s) => toLeak(s, overall, answers, range))
     .sort((a, b) => b.severityScore - a.severityScore)
     .slice(0, MAX_LEAKS);
-  const global = notEnoughData ? undefined : overallLeak(answers, score, leaks, run.scope);
+  const global = notEnoughData ? undefined : overallLeak(answers, score, leaks, range);
   if (global) {
     leaks.push(global);
     leaks.sort((a, b) => b.severityScore - a.severityScore);
@@ -713,6 +728,7 @@ export function analyzeLeaks({ run, history, now, id, previous = [] }: AnalyzeIn
     checkupId: run.id,
     kind: run.kind,
     scope: run.scope,
+    ...(run.stack ? { stack: run.stack } : {}),
     reliability: run.kind === 'quick' ? 'low' : 'normal',
     checkupHands: checkupAnswers,
     score,
@@ -730,7 +746,7 @@ export function analyzeLeaks({ run, history, now, id, previous = [] }: AnalyzeIn
  * The overall leak (see GLOBAL_LEAK_* in config.ts): a poor checkup whose misses mostly go one way.
  * Uses the checkup's own score (not the training-weighted overall), so a bad test can't hide.
  */
-function overallLeak(answers: readonly Answer[], score: number, leaks: readonly Leak[], scope: CheckupScope): Leak | undefined {
+function overallLeak(answers: readonly Answer[], score: number, leaks: readonly Leak[], range: Range): Leak | undefined {
   if (score >= GLOBAL_LEAK_MAX_ACCURACY) return undefined;
   const all: Slice = { key: '', filter: {}, hands: 0, checkupHands: 0, trainingHands: 0, score: 0, accuracy: 0, directions: emptyDirections(), cost: 0, shape: -1, members: [], miss: 0 };
   answers.forEach((a, i) => {
@@ -748,10 +764,16 @@ function overallLeak(answers: readonly Answer[], score: number, leaks: readonly 
   const direction = dominantDirection(all.directions);
   if (total <= 0 || all.directions[direction] < GLOBAL_LEAK_DIRECTION_SHARE * total) return undefined;
   if (leaks.some((l) => !l.mixed && l.direction === direction)) return undefined;
-  return toLeak(all, all.accuracy, answers, scope, STRENGTH_MIN_ACCURACY - all.accuracy);
+  return toLeak(all, all.accuracy, answers, range, STRENGTH_MIN_ACCURACY - all.accuracy);
 }
 
 // ───────────────────────────── Comparing reports ─────────────────────────────
+
+/** The newest report before position `index` (default: the end) about the same stack depth: only those can be compared. */
+export function previousReport(reports: readonly LeakReport[], stack: Depth, index = reports.length): LeakReport | undefined {
+  for (let i = index - 1; i >= 0; i--) if (depthOf(reports[i]) === stack) return reports[i];
+  return undefined;
+}
 
 /** Slices present in both reports with enough hands, biggest change first (spot types first). */
 export function compareReports(prev: LeakReport, curr: LeakReport): ReportComparison[] {

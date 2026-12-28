@@ -7,7 +7,7 @@
 import type { CardId } from '../engine/types';
 import type { RangeArrays } from '../postflop/strength';
 import { pairKey, scoreBoard, topShare } from './board';
-import { planFor } from './charts';
+import { allInShare, planFor } from './charts';
 import { ALL_IN_RANK, rangeFrom, topHands } from './hands';
 import { playersBehind, readLine } from './line';
 import { STYLES, styleOf } from './styles';
@@ -41,6 +41,7 @@ export function preflopChances(view: TableView, seat: number): Float64Array {
         return allIn ? topHands(ALL_IN_RANK, Math.min(0.3, 1.4 / bb) * STYLES[style].sticky) : plan.call;
       }
       if (e.action === 'check') return plan.raise.map((r) => 1 - r);
+      if (e.allIn && !line.raises.length && !line.callers.length && line.spot.stack <= 15 && bb >= 8 && bb <= 20) return plan.raise.map((r, i) => r * allInShare(line, i));
       if (e.allIn && !line.raises.length && bb <= 16) return topHands(ALL_IN_RANK, firstInWidth(playersBehind(view, seat, index), bb, style));
       if (e.allIn && bb <= 25) return topHands(ALL_IN_RANK, Math.min(0.4, 2.2 / bb) * (style === 'nit' || style === 'station' ? 0.6 : 1));
       const usual = Math.max(2.5, line.spot.actions[line.spot.actions.length - 1].sizeBb);

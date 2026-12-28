@@ -1,6 +1,7 @@
 /** Progress: every saved checkup with its score, top leaks and what changed since the one before. */
 import { useState } from 'react';
-import { compareReports, fixedLeaks } from '../../coach/leaks';
+import { compareReports, fixedLeaks, previousReport } from '../../coach/leaks';
+import { depthOf } from '../../poker/history';
 import type { LeakReport, LocalDate } from '../../coach/types';
 import { href } from '../../router';
 import {
@@ -20,7 +21,7 @@ import {
   stagger,
 } from '../../design';
 import { relativeDay } from '../home/StatusCards';
-import { leakState, SPREAD_TEXT } from '../report/format';
+import { depthText, leakState, SPREAD_TEXT } from '../report/format';
 
 const SHOWN = 4;
 
@@ -45,7 +46,7 @@ function ReportCard({ report, prev, today, index }: { report: LeakReport; prev?:
           <div className="min-w-0 flex-1">
             <p className="truncate text-[15px] font-semibold text-ink">{fmtDate(report.date)}</p>
             <p className="truncate text-caption text-faint">
-              {report.kind === 'quick' ? 'Quick' : 'Full'} · {report.checkupHands} hands · {relativeDay(report.date, today)}
+              {report.kind === 'quick' ? 'Quick' : 'Full'}{depthText(report)} · {report.checkupHands} hands · {relativeDay(report.date, today)}
             </p>
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
               {delta !== null && <Delta value={delta} suffix=" pts" label="vs previous checkup" />}
@@ -98,7 +99,7 @@ function ReportCard({ report, prev, today, index }: { report: LeakReport; prev?:
 
 export function CheckupHistory({ reports, today, inProgress }: { reports: readonly LeakReport[]; today: LocalDate; inProgress?: boolean }) {
   const [all, setAll] = useState(false);
-  const newestFirst = reports.map((r, i) => ({ report: r, prev: reports[i - 1] })).reverse();
+  const newestFirst = reports.map((r, i) => ({ report: r, prev: previousReport(reports, depthOf(r), i) })).reverse();
   const shown = all ? newestFirst : newestFirst.slice(0, SHOWN);
 
   return (

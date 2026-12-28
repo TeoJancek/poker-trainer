@@ -3,8 +3,9 @@ import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defaultData } from '../state/persistence';
-import { getAppData, replaceAll } from '../state/store';
+import { getAppData, replaceAll, updateSettings } from '../state/store';
 import { useRoute } from '../router';
+import { LearnScreen } from './Learn';
 import { PostflopScreen } from './Postflop';
 import { TrainerScreen } from './Trainer';
 
@@ -13,7 +14,7 @@ vi.mock('../postflop/client', () => ({ cachedAnalysis: () => undefined, analyzeS
 
 function Screens(): ReactNode {
   const { path } = useRoute();
-  return path === '/train' ? <TrainerScreen /> : path === '/postflop' ? <PostflopScreen /> : <p>elsewhere</p>;
+  return path === '/train' ? <TrainerScreen /> : path === '/postflop' ? <PostflopScreen /> : path === '/learn' ? <LearnScreen /> : <p>elsewhere</p>;
 }
 
 let root: Root;
@@ -97,7 +98,7 @@ describe('Train sections', () => {
     expect(heading()).toBe('Postflop');
     expect(picked()).toEqual(['Postflop', 'Turn']);
     await tap('Preflop');
-    expect(picked()).toEqual(['Preflop', '4-bets']);
+    expect(picked()).toEqual(['Preflop', '100bb', '4-bets']);
   });
 
   it('a link can pick a drill without starting it, and choosing another one then sticks', async () => {
@@ -111,14 +112,60 @@ describe('Train sections', () => {
     const press = (key: string) => act(async () => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })));
     button(/^Standard/)!.focus();
     for (let i = 0; i < 3; i++) await press('ArrowRight');
-    expect([picked(), inDrill()]).toEqual([['Preflop', 'RFI'], false]);
+    expect([picked(), inDrill()]).toEqual([['Preflop', '100bb', 'RFI'], false]);
     await press('ArrowLeft');
-    expect(picked()).toEqual(['Preflop', 'Custom']);
+    expect(picked()).toEqual(['Preflop', '100bb', 'Custom']);
   });
 
   it('#/postflop without a drill is the picker too', async () => {
     await go('#/postflop');
     expect([heading(), inDrill()]).toEqual(['Postflop', false]);
+  });
+});
+
+describe('Stack', () => {
+  const titles = () => [...page.querySelectorAll('[role=radio] .text-heading')].map((t) => t.textContent);
+
+  it('never starts a drill, only shows the drills of that depth, and is remembered', async () => {
+    expect(titles()).toContain('Squeeze');
+    expect(titles()).not.toContain('vs All-in');
+    for (const stack of ['40bb', '25bb', '15bb', '10bb', '100bb', '10bb']) {
+      await tap(stack);
+      expect([picked()[1], inDrill(), sessions()]).toEqual([stack, false, [0, 0]]);
+    }
+    expect(titles().slice(-3)).toEqual(['RFI', 'vs All-in', 'Mixed']);
+    expect(page.textContent).toContain('Calculated.');
+    await go('#/');
+    await go('#/train');
+    expect(picked()[1]).toBe('10bb');
+    expect(sessions()).toEqual([0, 0]);
+  });
+
+  it('deals the chosen depth, with "All-in 10bb" and nothing in between', async () => {
+    await tap('10bb');
+    await tap(/^RFI/);
+    await tap('Start');
+    expect(Object.keys(getAppData().trainer)).toEqual(['{"spotTypes":["RFI"],"positions":[],"stack":10}']);
+    const actions = [...page.querySelectorAll('[data-sound=own]')].map((b) => b.textContent);
+    expect(actions.join()).toMatch(/Fold.*All-in 10bb/);
+    await tap(/^All-in/);
+    expect(getAppData().history[0]).toMatchObject({ stack: 10, spotType: 'RFI', action: 'allin' });
+  });
+
+  it('saves the depth with lesson quiz answers too', async () => {
+    updateSettings({ unlockAllLessons: true });
+    await go('#/learn?lesson=raise-or-all-in&step=intro');
+    await tap(/^Start/);
+    await tap(/^All-in/);
+    expect(getAppData().history[0]).toMatchObject({ stack: 15, spotId: 'RFI:CO@15', lessonId: 'raise-or-all-in' });
+  });
+
+  it('goes back to the mode when the picked drill does not exist at that depth, and back again', async () => {
+    await tap(/^Squeeze/);
+    await tap('25bb');
+    expect(picked()).toEqual(['Preflop', '25bb', 'Standard']);
+    await tap('100bb');
+    expect(picked()).toEqual(['Preflop', '100bb', 'Squeeze']);
   });
 });
 

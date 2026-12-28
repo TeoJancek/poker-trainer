@@ -2,7 +2,8 @@
 import type { GameAction } from '../engine/types';
 import type { RandomFn } from '../poker/cards';
 import { isInPositionPostflop } from '../poker/positions';
-import { planFor } from './charts';
+import { DEFAULT_DEPTH, openSizeAt } from '../poker/sizes';
+import { allInShare, planFor } from './charts';
 import { playOut } from './equity';
 import { classIndex, playability, rangeFrom } from './hands';
 import { readLine, type PreflopLine } from './line';
@@ -28,6 +29,7 @@ function raiseTotal(view: TableView, style: BotStyle, line: PreflopLine, random:
   const depth = stackDepth(view);
   if (!last) {
     if (callers) return bb * ((line.position === 'BB' ? 4 : line.position === 'SB' ? 4.5 : 3.5) + callers - 1) * noise;
+    if (line.spot.stack !== DEFAULT_DEPTH) return bb * openSizeAt(line.spot.stack, line.position) * noise;
     // Smaller opens with a tournament stack.
     const open = line.position === 'SB' ? 3 : 2.5;
     return bb * (depth < 40 ? open - 0.3 : open) * noise;
@@ -85,6 +87,7 @@ export function preflopAction(view: TableView, style: BotStyle, random: RandomFn
 
   if (wish === 'fold') return giveUp(view);
   if (wish === 'call' || !(view.legal.raise ?? view.legal.bet)) return callOrCheck(view);
+  if (random() < allInShare(line, hand)) return shove(view);
   const to = raiseTotal(view, style, line, random);
   const total = effectiveStack(view) + view.players[view.seat].streetBet;
   // After three raises, or when the raise is most of the stack, it might as well be everything.

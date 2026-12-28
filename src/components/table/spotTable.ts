@@ -1,8 +1,8 @@
 /** Preflop spot → table model and action buttons. Pure. */
-import { formatBb, seatStates, STACK_BB, type ActionKind, type LineVerb, type Spot } from '../../poker/spots';
+import { formatBb, seatStates, type ActionKind, type LineVerb, type Spot } from '../../poker/spots';
 import type { BarAction, TableModel } from './types';
 
-const VERB: Record<LineVerb, string> = { limp: 'Limp', open: 'Raise', call: 'Call', '3bet': '3-bet', '4bet': '4-bet' };
+const VERB: Record<LineVerb, string> = { limp: 'Limp', open: 'Raise', call: 'Call', '3bet': '3-bet', '4bet': '4-bet', allin: 'All-in' };
 
 /** Preflop there is no board, and the pot in the middle counts every bet and blind. */
 export function spotToTable(spot: Spot): TableModel {
@@ -11,7 +11,7 @@ export function spotToTable(spot: Spot): TableModel {
     seats: seats.map((s) => ({
       id: s.position,
       label: s.position,
-      stack: STACK_BB - s.bet,
+      stack: spot.stack - s.bet,
       bet: s.bet,
       folded: s.folded,
       action: s.folded ? 'Fold' : s.lastVerb && VERB[s.lastVerb],

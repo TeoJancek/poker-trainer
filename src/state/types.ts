@@ -30,7 +30,7 @@ export interface Settings {
   play: PlaySettings;
 }
 
-export const DATA_VERSION = 7;
+export const DATA_VERSION = 8;
 
 /** A trainer session, saved so it survives visiting another tab or reloading. One per drill. */
 export interface TrainerSnapshot {

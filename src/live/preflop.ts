@@ -1,8 +1,10 @@
 /**
  * The coach before the flop. In this order:
  *  - Somebody is all-in, or calling is for the whole stack: equity against the likely hands and the price.
- *  - Nobody has raised and stacks are at most 15bb: all-in or fold, from the push/fold tables.
- *  - The charts of the drills, by position. Only an exact match (full table, deep stacks, normal sizes) counts as training.
+ *  - Nobody has raised and stacks are at most 15bb: all-in or fold, from the push/fold tables, which know every stack size.
+ *    In a Sit & Go the 15bb and 10bb charts come first where they fit.
+ *  - The charts of the drills, by position; in a Sit & Go those of the depth nearest to the effective stack. Only an exact
+ *    match (full table, about the same stacks, normal sizes) counts as training.
  *  - What no chart covers (short stacks facing a raise, huge raises, limping and getting raised): rough prices.
  */
 import type { TableView } from '../bots/types';
@@ -12,11 +14,12 @@ import { ALL_HANDS, type HandClass } from '../poker/cards';
 import { grade, type Result } from '../poker/grading';
 import { isInPositionPostflop } from '../poker/positions';
 import { getFrequencies, rangeWidth } from '../poker/ranges';
+import { DEFAULT_DEPTH } from '../poker/sizes';
 import { entryRangeSpotId, type ActionKind, type Spot } from '../poker/spots';
 import { seedFrom, seededRng } from '../postflop/random';
 import type { RangeArrays } from '../postflop/strength';
 import { ALLIN_ORDER, CLASS_SIZE, PLAY_ORDER, classIndex, classOf } from './hands';
-import { chartFor, chartPositions, preflopLine, startStacks, type ChartMatch, type PreflopSpot } from './preflopLine';
+import { chartDepth, chartFor, chartPositions, preflopLine, startStacks, type ChartMatch, type PreflopSpot } from './preflopLine';
 import { gradeOptions, priceOf, prizeMargin, prizeNote, tell, type PricedOption } from './priced';
 import { MAX_TABLE_BB, PUSH_FOLD_BB, shoveLimits } from './pushFold';
 import { readTable } from './ranges';
@@ -24,6 +27,8 @@ import { dealOut, priceBet, shareOf, type Answer } from './sample';
 import { actionText, allInTo, an, atMost, bbText, costOf, from, money, pct, sized, where } from './text';
 
 const SAMPLES = 8000;
+/** The 10bb charts still fit a little below 10bb. Shorter stacks have tables of their own (pushFold.ts). */
+const CHART_MIN_BB = 8;
 /** Below this many big blinds a raise is answered with all-in, fold or a careful call, not with the 100bb charts. */
 const RESHOVE_BB = 25;
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
@@ -35,15 +40,20 @@ export function gradePreflop(view: TableView, action: GameAction): LiveGrade {
   const last = spot.raises[spot.raises.length - 1];
   const { call } = view.legal;
   if (call && (last?.allIn || call.allIn)) return gradeForStack(view, spot, hand, action);
+  const depth = chartDepth(view, spot);
+  const firstIn = !last && !spot.limpers.length && spot.position !== 'BB';
+  // Heads-up the small blind acts last after the flop, which the 15bb chart doesn't know. All-in or fold is the same for both.
+  const short = firstIn && (depth === 10 ? spot.effective >= CHART_MIN_BB : depth === 15 && !spot.headsUp);
+  if (short) return gradeChart(view, spot, chartFor(spot, chartPositions(view), depth)!, hand, action);
   if (!last && spot.effective <= PUSH_FOLD_BB) return spot.position === 'BB' ? gradePriced(view, spot, hand, action) : gradePushFold(view, spot, hand, action);
 
   if (!last && spot.headsUp && !spot.limpers.length) return gradeHeadsUpOpen(view, spot, hand, action);
 
-  const match = chartFor(spot, chartPositions(view));
+  const match = chartFor(spot, chartPositions(view), depth);
   if (!match) return gradePriced(view, spot, hand, action);
   if (last) {
     const size = spot.price / view.bigBlind / match.spot.line[match.spot.line.length - 1].to;
-    const shallow = spot.effective <= RESHOVE_BB || (spot.raises.length > 1 && spot.effective < 50);
+    const shallow = match.spot.stack === DEFAULT_DEPTH && (spot.effective <= RESHOVE_BB || (spot.raises.length > 1 && spot.effective < 50));
     if (shallow || size > 1.6 || size < 0.75) return gradePriced(view, spot, hand, action);
   }
   return gradeChart(view, spot, match, hand, action);
@@ -72,7 +82,7 @@ function versus(view: TableView, spot: PreflopSpot): string {
   return ` against ${name} from ${from(view, last.seat)}${callers.length ? ` and ${callers.length === 1 ? 'a call' : `${callers.length} calls`}` : ''}`;
 }
 
-const RAISE_WORD: Record<Spot['type'], string> = { RFI: 'raise', vsOpen: '3-bet', bbDefense: '3-bet', vs3bet: '4-bet', vsLimp: 'raise', bbVsLimp: 'raise', squeeze: '3-bet', vs4bet: 'all-in', cold4bet: '4-bet' };
+const RAISE_WORD: Record<Spot['type'], string> = { RFI: 'raise', vsOpen: '3-bet', bbDefense: '3-bet', vs3bet: '4-bet', vsLimp: 'raise', bbVsLimp: 'raise', squeeze: '3-bet', vs4bet: 'all-in', cold4bet: '4-bet', vsAllin: 'all-in' };
 
 /** The size the chart would use against the raise that was really made, as a street total in chips. */
 function chartSize(view: TableView, spot: PreflopSpot, chart: Spot): number {
@@ -86,9 +96,11 @@ function gradeChart(view: TableView, spot: PreflopSpot, match: ChartMatch, hand:
   const chart = match.spot;
   const freqs = getFrequencies(chart.id, hand);
   const offered = (kind: ActionKind) => chart.actions.some((a) => a.kind === kind);
-  const raiseKind: ActionKind = offered('raise') ? 'raise' : 'allin';
-  const raiseTo = chartSize(view, spot, chart);
   const stack = spot.effective * view.bigBlind;
+  // Charts for 15bb know a small raise and an all-in. Most of the stack counts as all-in.
+  const jams = isRaise(action) && action.to >= Math.min(allInTo(view), 0.6 * stack);
+  const raiseKind: ActionKind = offered('raise') && !(jams && offered('allin')) ? 'raise' : 'allin';
+  const raiseTo = raiseKind === 'allin' && chart.type === 'RFI' ? stack : chartSize(view, spot, chart);
   // With a big part of the stack going in anyway, the raise is all-in.
   const canJam = raiseKind === 'allin' || raiseTo >= 0.33 * stack;
   const good = sized(view, raiseKind === 'allin' ? Infinity : raiseTo);
@@ -98,7 +110,9 @@ function gradeChart(view: TableView, spot: PreflopSpot, match: ChartMatch, hand:
   let result: Result;
   if (offered(kind)) result = grade(chart, freqs, kind);
   // Calling where the chart only raises or folds: fine now and then with a hand that is good enough to raise.
-  else result = freqs[raiseKind] > 0 ? 'mixed' : 'mistake';
+  else result = freqs.raise + freqs.allin > 0 ? 'mixed' : 'mistake';
+  // The right idea in the wrong size.
+  if (result === 'mistake' && kind === raiseKind && freqs.raise + freqs.allin >= 50) result = 'mixed';
   // Near a chart, not on it: a free check can't be a blunder.
   if (kind === 'check' && !match.exact && result === 'mistake' && PLAY_ORDER.indexOf(classIndex(hand)) > 5) result = 'mixed';
 
@@ -115,17 +129,18 @@ function gradeChart(view: TableView, spot: PreflopSpot, match: ChartMatch, hand:
 
   const main = chart.actions.map((a) => a.kind).reduce((a, b) => (freqs[b] > freqs[a] ? b : a));
   const bestKind = result === 'correct' ? (freqs[kind] >= freqs[main] ? kind : main) : main;
-  const bestAction: GameAction = bestKind === 'raise' || bestKind === 'allin' ? (good ?? (view.legal.call ? { type: 'call' } : { type: 'check' })) : { type: bestKind };
+  const bestRaise = bestKind === raiseKind ? good : sized(view, bestKind === 'allin' ? Infinity : chartSize(view, spot, chart));
+  const bestAction: GameAction = bestKind === 'raise' || bestKind === 'allin' ? (bestRaise ?? (view.legal.call ? { type: 'call' } : { type: 'check' })) : { type: bestKind };
   const best = result === 'correct' && bestKind === kind ? action : bestAction;
 
-  const word = (k: ActionKind) => (k === 'raise' || k === 'allin' ? RAISE_WORD[chart.type] : k);
+  const word = (k: ActionKind) => (k === 'allin' ? 'all-in' : k === 'raise' ? RAISE_WORD[chart.type] : k);
   const others = chart.actions.map((a) => a.kind).filter((k) => k !== main && freqs[k] > 0);
   const verdict = `${hand} is ${freqs[main] >= 95 ? `a clear ${word(main)}` : freqs[main] >= 50 ? `mostly ${an(word(main))}` : `a mix of ${word(main)} and ${others.map(word).join(' and ')}`} ${where(view)}${versus(view, spot)}`;
   const sometimes = freqs[main] < 95 && freqs[main] >= 50 && others.length ? `, sometimes ${an(word(others.sort((a, b) => freqs[b] - freqs[a])[0]))}` : '';
   const explanation = `${verdict}${sometimes}. ${size || chartReason(view, spot, chart, kind, limp, result, main, freqs[kind])}`.trim();
 
-  const deep = view.players.length === 6 && spot.effective >= 60;
-  const training = match.exact && deep && offered(kind) && !size && normalPrice(view, spot, chart) ? { training: { kind: 'preflop' as const, spotId: chart.id, hand, action: kind } } : {};
+  const alike = view.players.length === 6 && (chart.stack === DEFAULT_DEPTH ? spot.effective >= 60 : Math.abs(spot.effective / chart.stack - 1) <= 0.2);
+  const training = match.exact && alike && offered(kind) && !size && normalPrice(view, spot, chart) ? { training: { kind: 'preflop' as const, spotId: chart.id, hand, action: kind } } : {};
   const added = isRaise(action) ? action.to - spot.own : kind === 'call' ? view.legal.call!.amount : 0;
   return { result, basis: 'chart', best: actionText(view, best), explanation, cost: chartCost(result, spot, view.bigBlind, hand, limp ? 'limp' : kind, added), hand, ...training };
 }
@@ -154,9 +169,11 @@ function rangeSharePlayed(spotId: string, entryId: string): number {
 
 function chartReason(view: TableView, spot: PreflopSpot, chart: Spot, kind: ActionKind, limp: boolean, result: Result, main: ActionKind, freq: number): string {
   if (limp) return result === 'mixed' ? 'If you play a hand first in, raise it: just calling the blind can’t win the pot right away.' : 'Just calling the blind with a weak hand loses chips in the long run.';
+  if (kind === 'allin' && main === 'raise') return 'All-in makes the hands you beat fold. A small raise keeps them in.';
+  if (kind === 'raise' && main === 'allin') return 'A small raise leaves you a hard choice when somebody goes all-in. Put it all in yourself.';
   if (result === 'mixed') return kind === 'check' ? 'A free flop is OK, but a raise makes the limpers pay.' : freq > 0 ? `The chart does take this option, but only about ${Math.round(freq)}% of the time.` : 'Calling is OK now and then with a hand this good.';
   if (result === 'correct') {
-    if (chart.type === 'RFI') return `The coach opens about ${pct(rangeWidth(chart.id) / 100)} of hands here.`;
+    if (chart.type === 'RFI') return `${chart.stack === DEFAULT_DEPTH ? 'The' : `With about ${chart.stack}bb the`} coach ${chart.stack === 10 ? 'goes all-in with' : chart.stack === 15 ? 'raises or goes all-in with' : 'opens'} about ${pct(rangeWidth(chart.id) / 100)} of hands here.`;
     if (chart.type === 'bbVsLimp') return kind === 'check' ? 'You see the flop for free.' : 'It makes the weaker hands pay to see a flop.';
     const entry = entryRangeSpotId(chart);
     if (entry) return `Of the hands that raised before, the coach plays on with about ${pct(rangeSharePlayed(chart.id, entry))}.`;

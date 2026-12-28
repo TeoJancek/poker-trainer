@@ -1,6 +1,6 @@
 /** Data for the Progress screen charts. OWNER: Agent B. Pure functions. */
 import type { HistoryRecord } from '../poker/history';
-import { SPOT_TYPES, type SpotType } from '../poker/spots';
+import { ALL_SPOT_TYPES, type SpotType } from '../poker/spots';
 import { summarize, type Summary } from '../poker/stats';
 import { addDays, startOfWeek, toLocalDate } from './dates';
 import type { LocalDate } from './types';
@@ -63,7 +63,7 @@ export function weeklyBySpotType(history: readonly HistoryRecord[], today: Local
     if (!b) buckets.set(rec.spotType, (b = { thisWeek: [], lastWeek: [] }));
     b[which].push(rec);
   }
-  return SPOT_TYPES.flatMap((spotType) => {
+  return ALL_SPOT_TYPES.flatMap((spotType) => {
     const b = buckets.get(spotType);
     if (!b) return [];
     return [

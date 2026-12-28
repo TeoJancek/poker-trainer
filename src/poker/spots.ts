@@ -2,11 +2,16 @@
  * Spot (scenario) definitions: the action before hero, the bet sizes and hero's options.
  * Every spot carries an "action line" (limps, opens, calls, 3-bets, 4-bets) from which the
  * table state and the description under the title are generated.
+ *
+ * Every spot belongs to a stack depth (sizes.ts). Ids of 100bb spots have no suffix ("RFI:CO"), the way they were saved
+ * before short stacks existed; the others end in the depth ("RFI:CO@25").
  */
 import { POSITIONS, positionIndex, isInPositionPostflop, type Position } from './positions';
+import { DEFAULT_DEPTH, openSizeAt, threeBetSizeAt, type Depth } from './sizes';
 
 export const STACK_BB = 100;
 
+/** The spot types with 100bb. */
 export const SPOT_TYPES = [
   'RFI',
   'vsOpen',
@@ -18,7 +23,9 @@ export const SPOT_TYPES = [
   'vs4bet',
   'cold4bet',
 ] as const;
-export type SpotType = (typeof SPOT_TYPES)[number];
+/** Every spot type at any depth. "vsAllin" (somebody is all-in: call or fold) only exists with a short stack. */
+export const ALL_SPOT_TYPES = [...SPOT_TYPES, 'vsAllin'] as const;
+export type SpotType = (typeof ALL_SPOT_TYPES)[number];
 
 /** The four v1 spot types. */
 export const CORE_SPOT_TYPES: SpotType[] = ['RFI', 'vsOpen', 'bbDefense', 'vs3bet'];
@@ -35,6 +42,7 @@ export const SPOT_TYPE_LABELS: Record<SpotType, string> = {
   squeeze: 'Squeeze',
   vs4bet: 'vs 4-bet',
   cold4bet: 'Cold 4-bet',
+  vsAllin: 'vs All-in',
 };
 
 export const SPOT_TYPE_DESCRIPTIONS: Record<SpotType, string> = {
@@ -47,6 +55,7 @@ export const SPOT_TYPE_DESCRIPTIONS: Record<SpotType, string> = {
   squeeze: 'An open and a call — fold, call or squeeze',
   vs4bet: 'You 3-bet and got 4-bet — fold, call or jam',
   cold4bet: 'An open and a 3-bet — fold or cold 4-bet',
+  vsAllin: 'Someone is all-in — call or fold',
 };
 
 /**
@@ -64,7 +73,7 @@ export interface SpotAction {
   sizeBb: number;
 }
 
-export type LineVerb = 'limp' | 'open' | 'call' | '3bet' | '4bet';
+export type LineVerb = 'limp' | 'open' | 'call' | '3bet' | '4bet' | 'allin';
 
 /** One action that happened before hero's decision. */
 export interface LineAction {
@@ -77,8 +86,10 @@ export interface LineAction {
 export interface Spot {
   id: string;
   type: SpotType;
+  /** Everybody's stack at the start of the hand (bb). */
+  stack: Depth;
   hero: Position;
-  /** Main opponent: opener, 3-bettor, 4-bettor or first limper. */
+  /** Main opponent: opener, 3-bettor, 4-bettor, first limper or the player who is all-in. */
   villain?: Position;
   /** Positions named in the id after hero (opener, caller, limpers, …). */
   others: Position[];
@@ -88,7 +99,7 @@ export interface Spot {
   actions: SpotAction[];
   /** Everything that happened before hero acts, in order. */
   line: LineAction[];
-  /** True when hero already acted earlier in the hand (vs 3-bet, vs 4-bet). */
+  /** True when hero already acted earlier in the hand (vs 3-bet, vs 4-bet, all-in over your open). */
   heroActed: boolean;
 }
 
@@ -158,15 +169,23 @@ export function spotId(type: SpotType, hero: Position, ...others: Position[]): s
   return others.length ? `${type}:${hero}:${others.join('+')}` : `${type}:${hero}`;
 }
 
-const VERB_LABEL: Record<LineVerb, string> = { limp: 'Limp', open: 'Raise', call: 'Call', '3bet': '3-bet', '4bet': '4-bet' };
+/** The same at a stack depth: spotIdAt(25, 'RFI', 'CO') → "RFI:CO@25". */
+export function spotIdAt(stack: Depth, type: SpotType, hero: Position, ...others: Position[]): string {
+  const id = spotId(type, hero, ...others);
+  return stack === DEFAULT_DEPTH ? id : `${id}@${stack}`;
+}
+
+const VERB_LABEL: Record<LineVerb, string> = { limp: 'Limp', open: 'Raise', call: 'Call', '3bet': '3-bet', '4bet': '4-bet', allin: 'All-in' };
 
 function fold(): SpotAction {
   return { kind: 'fold', label: 'Fold', sizeBb: 0 };
 }
 
-function makeSpot(type: SpotType, hero: Position, others: Position[] = []): Spot {
+type DeepType = (typeof SPOT_TYPES)[number];
+
+function makeSpot(type: DeepType, hero: Position, others: Position[] = []): Spot {
   const id = spotId(type, hero, ...others);
-  const base = { id, type, hero, others };
+  const base = { id, type, stack: DEFAULT_DEPTH, hero, others };
   switch (type) {
     case 'RFI':
       return {
@@ -305,6 +324,80 @@ function makeSpot(type: SpotType, hero: Position, others: Position[] = []): Spot
   }
 }
 
+/** Spots with 40bb or less: fewer sizes, and all-in instead of the biggest raise. */
+function makeShortSpot(stack: Depth, type: 'RFI' | 'vsOpen' | 'bbDefense' | 'vs3bet' | 'vsAllin', hero: Position, villain?: Position): Spot {
+  const others = villain ? [villain] : [];
+  const base = { id: spotIdAt(stack, type, hero, ...others), type, stack, hero, others, villain };
+  const name = (title: string) => `${title} · ${stack}bb`;
+  const allIn: SpotAction = { kind: 'allin', label: 'All-in', sizeBb: stack };
+  const call = (sizeBb: number): SpotAction => ({ kind: 'call', label: 'Call', sizeBb });
+  if (!villain) {
+    const actions = [fold()];
+    if (stack > 10) actions.push({ kind: 'raise', label: 'Raise', sizeBb: openSizeAt(stack, hero) });
+    if (stack <= 15) actions.push(allIn);
+    return { ...base, title: name(`${hero} open`), scenario: 'folded to you', actions, line: [], heroActed: false };
+  }
+  // Hero raised first and `villain` came over the top.
+  if (type === 'vs3bet' || (type === 'vsAllin' && positionIndex(hero) < positionIndex(villain))) {
+    const open: LineAction = { position: hero, verb: 'open', to: openSizeAt(stack, hero) };
+    if (type === 'vsAllin') {
+      return {
+        ...base,
+        title: name(`${hero} open vs ${villain} all-in`),
+        scenario: `vs ${villain} all-in over your open`,
+        actions: [fold(), call(stack)],
+        line: [open, { position: villain, verb: 'allin', to: stack }],
+        heroActed: true,
+      };
+    }
+    const three = threeBetSizeAt(stack, hero, villain);
+    return {
+      ...base,
+      title: name(`${hero} open vs ${villain} 3-bet`),
+      scenario: `vs ${villain} 3-bet`,
+      actions: [fold(), call(three), allIn],
+      line: [open, { position: villain, verb: '3bet', to: three }],
+      heroActed: true,
+    };
+  }
+  if (type === 'vsAllin') {
+    return {
+      ...base,
+      title: name(`${hero} vs ${villain} all-in`),
+      scenario: `vs ${villain} all-in`,
+      actions: [fold(), call(stack)],
+      line: [{ position: villain, verb: 'allin', to: stack }],
+      heroActed: false,
+    };
+  }
+  const open = openSizeAt(stack, villain);
+  const three = threeBetSizeAt(stack, villain, hero);
+  return {
+    ...base,
+    title: name(`${hero} vs ${villain} open`),
+    scenario: `vs ${villain} open`,
+    actions: [fold(), call(open), three < stack ? { kind: 'raise', label: '3-bet', sizeBb: three } : allIn],
+    line: [{ position: villain, verb: 'open', to: open }],
+    heroActed: false,
+  };
+}
+
+function buildShortSpots(stack: Depth): Spot[] {
+  const openers = POSITIONS.slice(0, -1);
+  /** Every pair of an earlier and a later seat. */
+  const pairs = openers.flatMap((first) => POSITIONS.slice(positionIndex(first) + 1).map((second) => [first, second] as const));
+  const spots = openers.map((hero) => makeShortSpot(stack, 'RFI', hero));
+  if (stack > 10) {
+    for (const [opener, hero] of pairs) if (hero !== 'BB') spots.push(makeShortSpot(stack, 'vsOpen', hero, opener));
+    for (const opener of openers) spots.push(makeShortSpot(stack, 'bbDefense', 'BB', opener));
+    // The re-raise hero faces is a small 3-bet or an all-in, depending on who makes it (threeBetSizeAt).
+    for (const [hero, villain] of pairs) if (threeBetSizeAt(stack, hero, villain) < stack) spots.push(makeShortSpot(stack, 'vs3bet', hero, villain));
+    for (const [hero, villain] of pairs) if (threeBetSizeAt(stack, hero, villain) >= stack) spots.push(makeShortSpot(stack, 'vsAllin', hero, villain));
+  }
+  if (stack <= 15) for (const [shover, hero] of pairs) spots.push(makeShortSpot(stack, 'vsAllin', hero, shover));
+  return spots;
+}
+
 // The scenarios for the v2 spot types. Add a row here (and a range in rangeData.ts) to add a spot.
 const LIMP_SPOTS: [Position, Position[]][] = [
   ['HJ', ['UTG']],
@@ -372,10 +465,26 @@ function buildSpots(): Spot[] {
   return spots;
 }
 
-/** Every trainable spot (35 core + 36 v2 = 71). */
+/** Every spot with 100bb (35 core + 36 v2 = 71). */
 export const SPOTS: readonly Spot[] = buildSpots();
 
-const SPOTS_BY_ID = new Map(SPOTS.map((s) => [s.id, s]));
+const SPOTS_BY_DEPTH: Record<Depth, readonly Spot[]> = {
+  100: SPOTS,
+  40: buildShortSpots(40),
+  25: buildShortSpots(25),
+  15: buildShortSpots(15),
+  10: buildShortSpots(10),
+};
+
+export const spotsAt = (stack: Depth): readonly Spot[] => SPOTS_BY_DEPTH[stack];
+
+/** Every spot at every depth. */
+export const ALL_SPOTS: readonly Spot[] = [...SPOTS, ...spotsAt(40), ...spotsAt(25), ...spotsAt(15), ...spotsAt(10)];
+
+/** The spot types that exist at a depth, in the usual order. */
+export const spotTypesAt = (stack: Depth): SpotType[] => ALL_SPOT_TYPES.filter((type) => spotsAt(stack).some((s) => s.type === type));
+
+const SPOTS_BY_ID = new Map(ALL_SPOTS.map((s) => [s.id, s]));
 
 export function getSpot(id: string): Spot | undefined {
   return SPOTS_BY_ID.get(id);
@@ -383,17 +492,17 @@ export function getSpot(id: string): Spot | undefined {
 
 /**
  * The range hero must have taken to reach this spot, if any: vs a 3-bet you opened (RFI),
- * vs a 4-bet you 3-bet (vs open / BB defense). Used to deal only realistic hands.
+ * or an all-in over your raise too, vs a 4-bet you 3-bet (vs open / BB defense). Used to deal only realistic hands.
  */
 export function entryRangeSpotId(spot: Spot): string | undefined {
-  if (spot.type === 'vs3bet') return spotId('RFI', spot.hero);
+  if (spot.type === 'vs3bet' || (spot.type === 'vsAllin' && spot.heroActed)) return spotIdAt(spot.stack, 'RFI', spot.hero);
   if (spot.type === 'vs4bet') {
     return spot.hero === 'BB' ? spotId('bbDefense', 'BB', spot.villain!) : spotId('vsOpen', spot.hero, spot.villain!);
   }
   return undefined;
 }
 
-/** Table state when hero must act: blinds, limps, opens, calls, 3-bets, 4-bets and folds. */
+/** Table state when hero must act: blinds, limps, opens, calls, 3-bets, 4-bets, all-ins and folds. */
 export function seatStates(spot: Spot): SeatState[] {
   const seats: SeatState[] = POSITIONS.map((position) => ({
     position,
@@ -443,6 +552,8 @@ function describeLineAction(a: LineAction, isHero: boolean): string {
       return `${a.position} 3-bets to ${amount}`;
     case '4bet':
       return `${a.position} 4-bets to ${amount}`;
+    case 'allin':
+      return `${a.position} is all-in for ${amount}`;
   }
 }
 

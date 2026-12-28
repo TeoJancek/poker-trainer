@@ -1,7 +1,8 @@
 /** Leak report building blocks: hero summary, comparison with the last checkup, strengths, history. */
 import { useState } from 'react';
 import { TRAINING_WEIGHT } from '../../coach/config';
-import { compareReports, fixedLeaks } from '../../coach/leaks';
+import { compareReports, fixedLeaks, previousReport } from '../../coach/leaks';
+import { depthOf } from '../../poker/history';
 import type { LeakReport } from '../../coach/types';
 import {
   AlertCircleIcon,
@@ -20,7 +21,7 @@ import {
   stagger,
 } from '../../design';
 import { href } from '../../router';
-import { formatDate, KIND_LABEL, leakSummary, plural, SCOPE_LABEL } from './format';
+import { depthText, formatDate, KIND_LABEL, leakSummary, plural, SCOPE_LABEL } from './format';
 
 const weightText = TRAINING_WEIGHT === 0.5 ? 'half weight' : `${TRAINING_WEIGHT}× weight`;
 
@@ -33,11 +34,11 @@ export function ReportHero({ report, today, className }: { report: LeakReport; t
           <span className="-mt-0.5 text-caption font-semibold text-muted">score</span>
         </ProgressRing>
         <div className="min-w-0 flex-1">
-          <div className="eyebrow text-mint">{formatDate(report.date, today)} · {KIND_LABEL[report.kind]}</div>
+          <div className="eyebrow text-mint">{formatDate(report.date, today)} · {KIND_LABEL[report.kind]}{depthText(report)}</div>
           <p className="mt-2 text-[1.1875rem] leading-snug font-semibold text-ink sm:text-[1.3125rem]">{report.verdict}</p>
           <div className="mt-3.5 flex flex-wrap justify-center gap-1.5 sm:justify-start md:justify-center lg:justify-start">
             <Badge size="sm">{plural(report.checkupHands, 'hand')}</Badge>
-            <Badge size="sm">{SCOPE_LABEL[report.scope]}</Badge>
+            <Badge size="sm">{report.stack ? `Every ${report.stack}bb spot` : SCOPE_LABEL[report.scope]}</Badge>
             {report.trainingHands > 0 && <Badge size="sm" tone="info">+{report.trainingHands} training hands</Badge>}
           </div>
           {report.trainingHands > 0 && (
@@ -77,7 +78,7 @@ export function ReportComparison({ prev, report, today, className }: { prev?: Le
         <IconBadge icon={TrendUpIcon} tone="mint" />
         <h2 className="mt-3 text-heading text-ink">Your baseline</h2>
         <p className="mt-1 text-body text-muted">
-          This is your first checkup. Take another in 2–3 weeks to see what improved — e.g. “BB Defense 54% → 78%”.
+          This is your first checkup{report.stack ? ` with ${report.stack}bb` : ''}. Take another in 2–3 weeks to see what improved — e.g. “BB Defense 54% → 78%”.
         </p>
       </Card>
     );
@@ -181,7 +182,7 @@ export function ReportHistory({ reports, currentId, today, className }: { report
         <ul>
           {list.map((r) => {
             const i = reports.indexOf(r);
-            const before = i > 0 ? reports[i - 1] : undefined;
+            const before = previousReport(reports, depthOf(r), i);
             const current = r.id === currentId;
             return (
               <li key={r.id}>
@@ -194,7 +195,7 @@ export function ReportHistory({ reports, currentId, today, className }: { report
                     </ProgressRing>
                   }
                   title={formatDate(r.date, today)}
-                  subtitle={`${KIND_LABEL[r.kind]} · ${leakSummary(r).toLowerCase()}`}
+                  subtitle={`${KIND_LABEL[r.kind]}${depthText(r)} · ${leakSummary(r).toLowerCase()}`}
                   trailing={
                     current ? (
                       <Badge size="sm" tone="mint">

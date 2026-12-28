@@ -7,7 +7,7 @@ import type { AppData } from '../state/types';
 import { LESSONS, getLesson, type Lesson } from './lessons';
 import { completionPercent, isCompleted, type LessonProgressMap } from './progress';
 
-export type TrackId = 'fundamentals' | 'preflop' | 'postflop';
+export type TrackId = 'fundamentals' | 'preflop' | 'postflop' | 'short-stacks';
 
 export interface Track {
   id: TrackId;
@@ -39,6 +39,13 @@ export const TRACKS: readonly Track[] = [
     description: 'Play the flop, turn and river: price your calls, bet the right boards, know when to stop.',
     requires: ['fundamentals'],
     lessons: ['postflop-equity', 'postflop-cbet', 'postflop-barrel'],
+  },
+  {
+    id: 'short-stacks',
+    name: 'Short stacks',
+    description: 'Play 40, 25, 15 and 10 big blinds: when to raise small, when to go all-in and when to call.',
+    requires: ['preflop'],
+    lessons: ['effective-stacks', 'playing-25-40', 'raise-or-all-in', 'all-in-or-fold', 'calling-all-ins'],
   },
 ];
 

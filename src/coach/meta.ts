@@ -1,4 +1,5 @@
 /** Labels and links shared by the coach screens. */
+import type { Depth } from '../poker/sizes';
 import type { SpotType } from '../poker/spots';
 import type { Direction, Severity, VillainBucket } from './types';
 import type { Position } from '../poker/positions';
@@ -14,7 +15,17 @@ export const SPOT_TYPE_LESSON: Record<SpotType, string> = {
   squeeze: 'squeeze',
   vs4bet: '4bets',
   cold4bet: '4bets',
+  vsAllin: 'calling-all-ins',
 };
+/** The same for a stack depth: the short stacks have lessons of their own. */
+export function lessonFor(type: SpotType | undefined, stack: Depth): string {
+  if (type === 'vsAllin') return SPOT_TYPE_LESSON.vsAllin;
+  if (stack === 40 || stack === 25) return 'playing-25-40';
+  if (stack === 15) return 'raise-or-all-in';
+  if (stack === 10) return 'all-in-or-fold';
+  return type ? SPOT_TYPE_LESSON[type] : DEFAULT_LESSON;
+}
+
 /** Position-only or hand-group-only leaks link here. */
 export const DEFAULT_LESSON = 'positions-grid';
 

@@ -1,7 +1,8 @@
 /** Reads the preflop action of a hand: who limped, raised and called, and which of the app's charts fits a decision. */
 import type { TableView } from '../bots/types';
 import { seatPositions } from '../play/table';
-import { SPOTS, type Spot, type SpotType } from '../poker/spots';
+import { DEFAULT_DEPTH, nearestDepth, type Depth } from '../poker/sizes';
+import { spotsAt, type Spot, type SpotType } from '../poker/spots';
 import { POSITIONS, positionIndex, type Position } from '../poker/positions';
 
 export interface Raise {
@@ -124,11 +125,15 @@ export interface ChartMatch {
 const isBlind = (p: Position) => p === 'SB' || p === 'BB';
 const distance = (a: Position, b: Position) => Math.abs(positionIndex(a) - positionIndex(b)) + (isBlind(a) === isBlind(b) ? 0 : 2);
 
-/** The chart of a type with the closest positions. */
-function nearest(type: SpotType, hero: Position, others: Position[]): ChartMatch {
+/** The depth whose charts fit a decision. Cash games always use the 100bb charts, a Sit & Go the nearest depth. */
+export const chartDepth = (view: TableView, spot: PreflopSpot): Depth => (view.game === 'sng' ? nearestDepth(spot.effective) : DEFAULT_DEPTH);
+
+/** The chart of a type with the closest positions. Limpers, squeezes and 4-bets only have charts for 100bb. */
+function nearest(type: SpotType, hero: Position, others: Position[], depth: Depth): ChartMatch {
+  const own = spotsAt(depth).filter((s) => s.type === type);
   let best: Spot | undefined;
   let bestCost = Infinity;
-  for (const s of SPOTS) {
+  for (const s of own.length ? own : spotsAt(DEFAULT_DEPTH)) {
     if (s.type !== type) continue;
     const cost = 3 * distance(s.hero, hero) + 4 * Math.abs(s.others.length - others.length) + s.others.reduce((sum, p, i) => sum + distance(p, others[Math.min(i, others.length - 1)]), 0);
     if (cost < bestCost) [best, bestCost] = [s, cost];
@@ -139,29 +144,29 @@ function nearest(type: SpotType, hero: Position, others: Position[]): ChartMatch
 const clockwise = (seats: number[], positions: Position[]) => seats.map((s) => positions[s]).sort((a, b) => POSITIONS.indexOf(a) - POSITIONS.indexOf(b));
 
 /** The chart that covers a decision, or null for lines no chart comes close to (limping and getting raised, a 5-bet, ...). */
-export function chartFor(spot: PreflopSpot, positions: Position[]): ChartMatch | null {
+export function chartFor(spot: PreflopSpot, positions: Position[], depth: Depth = DEFAULT_DEPTH): ChartMatch | null {
   const { seat, position, limpers, raises, callers, earlierCallers } = spot;
   const at = (s: number) => positions[s];
   const loose = (match: ChartMatch): ChartMatch => ({ ...match, exact: false });
   if (limpers.includes(seat) || callers.includes(seat) || earlierCallers.includes(seat)) return null;
   if (!raises.length) {
-    if (!limpers.length) return position === 'BB' ? null : nearest('RFI', position, []);
-    return nearest(position === 'BB' ? 'bbVsLimp' : 'vsLimp', position, clockwise(limpers, positions));
+    if (!limpers.length) return position === 'BB' ? null : nearest('RFI', position, [], depth);
+    return nearest(position === 'BB' ? 'bbVsLimp' : 'vsLimp', position, clockwise(limpers, positions), depth);
   }
   // A raise over limpers plays a lot like an open, but no chart is made for it.
   const adjust = limpers.length || earlierCallers.length ? loose : (m: ChartMatch) => m;
   const opener = raises[0].seat;
   if (raises.length === 1) {
     if (positionIndex(at(opener)) > positionIndex(position)) return null;
-    if (callers.length) return adjust(nearest('squeeze', position, [at(opener), ...clockwise(callers, positions)]));
-    return adjust(nearest(position === 'BB' ? 'bbDefense' : 'vsOpen', position, [at(opener)]));
+    if (callers.length) return adjust(nearest('squeeze', position, [at(opener), ...clockwise(callers, positions)], depth));
+    return adjust(nearest(position === 'BB' ? 'bbDefense' : 'vsOpen', position, [at(opener)], depth));
   }
   if (raises.length === 2) {
     if (callers.length) return null;
     const threeBettor = raises[1].seat;
-    if (opener === seat) return adjust(nearest('vs3bet', position, [at(threeBettor)]));
-    return adjust(nearest('cold4bet', position, [at(opener), at(threeBettor)]));
+    if (opener === seat) return adjust(nearest('vs3bet', position, [at(threeBettor)], depth));
+    return adjust(nearest('cold4bet', position, [at(opener), at(threeBettor)], depth));
   }
-  if (raises.length === 3 && !callers.length && raises[1].seat === seat && raises[2].seat === opener) return adjust(nearest('vs4bet', position, [at(opener)]));
+  if (raises.length === 3 && !callers.length && raises[1].seat === seat && raises[2].seat === opener) return adjust(nearest('vs4bet', position, [at(opener)], depth));
   return null;
 }

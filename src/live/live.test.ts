@@ -163,7 +163,7 @@ describe('push or fold', () => {
     expect(gradeOf(sng('Ts 6s', 5, 5, 'f f f f'), raise(5))).toMatchObject({ result: 'correct', basis: 'pushfold', best: 'All-in' });
     expect(gradeOf(sng('Ts 6s', 3, 15, ''), raise(15))).toMatchObject({ result: 'mistake', best: 'Fold' });
     expect(gradeOf(sng('As 7d', 0, 9, 'f f f'), FOLD)).toMatchObject({ result: 'mistake', best: 'All-in' });
-    expect(gradeOf(sng('As 7d', 0, 9, 'f f f'), raise(9)).explanation).toMatch(/With 9bb on the button, A7o is a (clear|good) all-in/);
+    expect(gradeOf(sng('As 7d', 0, 9, 'f f f'), raise(9)).explanation).toMatch(/A7o is a clear all-in on the button\. With about 10bb/);
     // Small raises are never better than OK at 10 to 15bb, and a mistake below that.
     expect(gradeOf(sng('As 9d', 0, 12, 'f f f'), raise(2)).result).toBe('mixed');
     expect(gradeOf(sng('As 9d', 0, 7, 'f f f'), raise(2)).result).toBe('mistake');
@@ -329,5 +329,43 @@ describe('any hand', () => {
     // Generous: about 5 ms on average and 50 ms at worst when nothing else runs.
     expect(total / decisions).toBeLessThan(40);
     expect(slowest).toBeLessThan(500);
+  });
+});
+
+describe('stack depths in the Sit & Go', () => {
+  const sng = (hole: string, button: number, stacks: number | number[], actions: string, more: Partial<Setup> = {}): Setup => ({ hole, button, stacks, actions, game: 'sng', ...more });
+
+  it('uses the chart nearest to the effective stack: the smaller of the two', () => {
+    const depth = (setup: Setup) => {
+      const g = gradeOf(setup, FOLD);
+      return g.training?.kind === 'preflop' ? g.training.spotId : undefined;
+    };
+    // Hero on the button (button 0), folded to them.
+    expect(depth(sng('Ks 9d', 0, 100, 'f f f'))).toBe('RFI:BTN');
+    expect(depth(sng('Ks 9d', 0, 38, 'f f f'))).toBe('RFI:BTN@40');
+    expect(depth(sng('Ks 9d', 0, 27, 'f f f'))).toBe('RFI:BTN@25');
+    expect(depth(sng('Ks 9d', 0, 15, 'f f f'))).toBe('RFI:BTN@15');
+    expect(depth(sng('Ks 9d', 0, 10, 'f f f'))).toBe('RFI:BTN@10');
+    // 60bb, but both blinds have 10bb: a 10bb hand.
+    expect(depth(sng('Ks 9d', 0, [60, 10, 10, 60, 60, 60], 'f f f'))).toBe('RFI:BTN@10');
+    // Against a raise the raiser's stack counts too.
+    expect(depth(sng('As Jd', 0, 25, 'f f r200'))).toBe('vsOpen:BTN:CO@25');
+    // The cash game keeps the 100bb charts.
+    expect(depth({ ...sng('Ks 9d', 0, 40, 'f f f'), game: 'cash' })).toBeUndefined();
+  });
+
+  it('knows the small raise and the all-in with 15bb', () => {
+    const open = (hole: string, action: GameAction) => gradeOf(sng(hole, 0, 15, 'f f f'), action);
+    expect(open('As Ah', raise(2))).toMatchObject({ result: 'correct' });
+    expect(open('As Ah', raise(15)).result).toBe('mixed');
+    expect(open('7s 7h', raise(15))).toMatchObject({ result: 'correct', best: 'All-in' });
+    expect(open('7s 7h', raise(2))).toMatchObject({ result: 'mixed', best: 'All-in' });
+    expect(open('7s 2h', raise(15))).toMatchObject({ result: 'mistake', best: 'Fold' });
+    expect(open('As Ah', FOLD).result).toBe('mistake');
+  });
+
+  it('grades 10bb with the calculated ranges', () => {
+    expect(gradeOf(sng('Ks 2d', 5, 10, 'f f f f'), raise(10))).toMatchObject({ result: 'correct', training: { spotId: 'RFI:SB@10', action: 'allin' } });
+    expect(gradeOf(sng('As 2d', 3, 10, ''), raise(10)).result).toBe('mistake');
   });
 });

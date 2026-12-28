@@ -21,6 +21,8 @@
  *       then), settings.train (what's picked on the Train screen).
  *   7 — play mode: play (sessions in progress, the last hands with their grades, results), settings.play;
  *       history.source and postflop answers gain "play". Everything else is unchanged from 6.
+ *   8 — stack depths: history.stack, checkup.stack and reports[].stack (missing = 100bb, so nothing older changes),
+ *       spot ids of 40/25/15/10bb end in "@25", settings.train.stack (the depth picked last).
  */
 import { addDays, isLocalDate, toLocalDate } from '../coach/dates';
 import { reviewCardId } from '../coach/review';
@@ -59,8 +61,9 @@ import { RESULTS } from '../poker/grading';
 import { HISTORY_SOURCES, type HistoryRecord } from '../poker/history';
 import { isTrainingMode, type TrainingMode } from '../poker/modes';
 import { POSITIONS, isPosition, type Position } from '../poker/positions';
+import { DEFAULT_DEPTH, isDepth } from '../poker/sizes';
 import { START_RATING } from '../poker/rating';
-import { ACTION_KINDS, CORE_SPOT_TYPES, SPOT_TYPES, getSpot, type SpotType } from '../poker/spots';
+import { ACTION_KINDS, ALL_SPOT_TYPES, CORE_SPOT_TYPES, SPOT_TYPES, getSpot, spotTypesAt, type SpotType } from '../poker/spots';
 import { isScenarioId } from '../postflop/scenario';
 import { POSTFLOP_CHOICES } from '../postflop/types';
 import { DEFAULT_PLAY_SETTINGS } from '../play/types';
@@ -155,12 +158,12 @@ function parseSettings(raw: unknown, version: number): Settings {
 
 function parseRecord(raw: unknown): HistoryRecord | null {
   if (!isObject(raw)) return null;
-  const { id, ts, spotId, spotType, hero, villain, hand, action, result, ratingDelta, source, lessonId, checkupId } = raw;
+  const { id, ts, spotId, spotType, hero, villain, hand, action, result, ratingDelta, source, lessonId, checkupId, stack } = raw;
   if (
     typeof id !== 'string' ||
     typeof ts !== 'number' ||
     typeof spotId !== 'string' ||
-    !includes(SPOT_TYPES, spotType) ||
+    !includes(ALL_SPOT_TYPES, spotType) ||
     typeof hero !== 'string' ||
     !isPosition(hero) ||
     typeof hand !== 'string' ||
@@ -181,6 +184,9 @@ function parseRecord(raw: unknown): HistoryRecord | null {
     ratingDelta: typeof ratingDelta === 'number' ? ratingDelta : 0,
   };
   if (typeof villain === 'string' && isPosition(villain)) rec.villain = villain;
+  // The spot says it best; without one (a spot that no longer exists) the saved depth counts.
+  const depth = getSpot(spotId)?.stack ?? stack;
+  if (isDepth(depth) && (depth !== DEFAULT_DEPTH || stack === DEFAULT_DEPTH)) rec.stack = depth;
   if (includes(HISTORY_SOURCES, source)) rec.source = source;
   if (typeof lessonId === 'string') rec.lessonId = lessonId;
   if (typeof checkupId === 'string') rec.checkupId = checkupId;
@@ -346,6 +352,7 @@ export function parseCheckupRun(raw: unknown): CheckupRun | undefined {
     id: raw.id,
     kind: raw.kind,
     scope: raw.scope === 'all' ? 'all' : 'core',
+    ...(isDepth(raw.stack) && raw.stack !== DEFAULT_DEPTH ? { stack: raw.stack } : {}),
     items: items as CheckupItem[],
     answers: answers as CheckupAnswer[],
     startedAt: num(raw.startedAt),
@@ -356,7 +363,7 @@ export function parseCheckupRun(raw: unknown): CheckupRun | undefined {
 function parseFilter(raw: unknown): SliceFilter {
   const f: SliceFilter = {};
   if (!isObject(raw)) return f;
-  if (includes(SPOT_TYPES, raw.spotType)) f.spotType = raw.spotType;
+  if (includes(ALL_SPOT_TYPES, raw.spotType)) f.spotType = raw.spotType;
   if (typeof raw.hero === 'string' && isPosition(raw.hero)) f.hero = raw.hero;
   if (typeof raw.inPosition === 'boolean') f.inPosition = raw.inPosition;
   if (raw.villainBucket === 'early' || raw.villainBucket === 'late' || raw.villainBucket === 'blind') f.villainBucket = raw.villainBucket;
@@ -387,9 +394,11 @@ function parseSlice(raw: unknown): SliceStat | null {
 
 function parseDrill(raw: unknown): Leak['drill'] {
   const d = isObject(raw) ? raw : {};
-  const spotTypes = Array.isArray(d.spotTypes) ? d.spotTypes.filter((t): t is SpotType => includes(SPOT_TYPES, t)) : [];
+  const spotTypes = Array.isArray(d.spotTypes) ? d.spotTypes.filter((t): t is SpotType => includes(ALL_SPOT_TYPES, t)) : [];
+  const stack = isDepth(d.stack) ? d.stack : DEFAULT_DEPTH;
   const drill: Leak['drill'] = {
-    spotTypes: spotTypes.length ? spotTypes : [...SPOT_TYPES],
+    spotTypes: spotTypes.length ? spotTypes : spotTypesAt(stack),
+    ...(stack === DEFAULT_DEPTH ? {} : { stack }),
     positions: Array.isArray(d.positions) ? d.positions.filter((p): p is Position => typeof p === 'string' && isPosition(p)) : [],
   };
   if (Array.isArray(d.spotIds)) {
@@ -447,6 +456,7 @@ export function parseReport(raw: unknown): LeakReport | null {
     checkupId: str(raw.checkupId),
     kind: raw.kind === 'quick' ? 'quick' : 'full',
     scope: raw.scope === 'all' ? 'all' : 'core',
+    ...(isDepth(raw.stack) && raw.stack !== DEFAULT_DEPTH ? { stack: raw.stack } : {}),
     reliability: raw.reliability === 'low' ? 'low' : 'normal',
     checkupHands: num(raw.checkupHands),
     score: num(raw.score),
@@ -581,7 +591,7 @@ export function parseAppData(raw: unknown, now: number = Date.now()): AppData {
   if (!isObject(raw)) throw new Error('Not a progress file.');
   const data = isObject(raw.data) && raw.app === EXPORT_APP_ID ? raw.data : raw;
   const version = data.version;
-  if (version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5 && version !== 6 && version !== 7) throw new Error(`Unsupported progress version: ${String(version)}`);
+  if (version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5 && version !== 6 && version !== 7 && version !== 8) throw new Error(`Unsupported progress version: ${String(version)}`);
   if (!Array.isArray(data.history)) throw new Error('Progress file has no history.');
   const history = data.history.map(parseRecord).filter((r): r is HistoryRecord => r !== null).slice(-MAX_HISTORY);
   const lessons = version >= 2 ? parseLessons(data.lessons) : {};

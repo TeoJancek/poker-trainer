@@ -1,6 +1,6 @@
 # Streetwise: poker trainer for 6-max No-Limit Hold'em
 
-A mobile-first study app for **6-max No-Limit Hold'em cash games at 100bb**, before and after the flop, with a step-by-step course and bots to play against.
+A mobile-first study app for **6-max No-Limit Hold'em cash games at 100bb**, plus short stacks (40, 25, 15 and 10bb) for Sit & Gos, before and after the flop, with a step-by-step course and bots to play against.
 You get a spot, pick an action and get instant feedback. Play money only: there is no real money anywhere in the app.
 
 - **Stack:** Vite, React and TypeScript (strict), Tailwind CSS v4, Vitest. No backend.
@@ -9,6 +9,14 @@ You get a spot, pick an action and get instant feedback. Play money only: there 
 
 ## Features
 
+### v5: short stacks
+
+- **Stack picker** (100 / 40 / 25 / 15 / 10bb) in Train → Preflop and in Ranges. The default is 100bb, both places share your last choice, and changing it never starts a drill. You only see drills that exist at that depth, with its stacks and bet sizes.
+- **10bb is calculated:** all-in or fold, and calling all-ins, from a chip-EV Nash equilibrium. **40, 25 and 15bb are approximations.** The app says so under the picker. See [Short-stack ranges](#short-stack-ranges).
+- **Sit & Go coach and bots** use the charts of the nearest depth, by the effective stack (the smaller of the two).
+- **Coach per depth:** every answer saves its depth (older answers count as 100bb). Leaks, reports and review cards are separate per depth, the Checkup has its own stack picker, and the Daily Drill only uses depths you've trained.
+- **New track, Short stacks:** effective stacks, playing 25–40bb, 15bb, 10bb and calling all-ins.
+
 ### v4: play against bots
 
 - **Cash game** (Train → Play): a 6-max table at 100bb. Rebuy as often as you like, take a break whenever you want, and see hands played, bb won and bb/100.
@@ -16,7 +24,7 @@ You get a spot, pick an action and get instant feedback. Play money only: there 
 - **Four bot styles**, shown on their seat: *Nit* (tight and passive), *TAG* (solid), *LAG* (loose and aggressive) and *Station* (calls far too much). Every table is a mix. See [How the bots work](#how-the-bots-work).
 - **Your pace:** normal or fast, or *Skip to my next decision*. Go somewhere else in the app or close it, even in the middle of a hand, and *Resume* brings you back to the same spot.
 - **Coach on or off:** with the coach on, each decision is graded right away. With it off, grading is silent and waits for you in the hand review. See [How decisions at the table are graded](#how-decisions-at-the-table-are-graded).
-- **Push or fold:** with 15bb or less the coach switches to all-in-or-fold advice.
+- **Push or fold:** with 15bb or less the coach switches to raise small, all-in or fold, and below that to all-in or fold.
 - **Hand review:** step through any of your last 200 hands, with every decision graded and explained, the other players' cards on request, and the biggest mistakes of a session at the top.
 - **Part of your training:** decisions that match a drill count in your history, leaks, review deck and rating like any other answer. Easy hands you played right are left out, so folding 72o doesn't inflate your score.
 
@@ -77,7 +85,7 @@ You get a spot, pick an action and get instant feedback. Play money only: there 
   - *Standard*: RFI, facing an open, BB defense and facing a 3-bet, mixed hands included.
   - *Advanced*: Standard plus every new spot below, always weighted toward close decisions.
   - *Custom*: you choose the spot types and positions in Settings.
-- **Trainer:** 71 spots in nine types:
+- **Trainer:** 71 spots with 100bb in nine types (short stacks add 140 more):
 
   | Type | Situation | Your options |
   | --- | --- | --- |
@@ -90,6 +98,7 @@ You get a spot, pick an action and get instant feedback. Play money only: there 
   | Squeeze | an open and a call | Fold / Call / Squeeze |
   | vs 4-bet | you 3-bet and got 4-bet | Fold / Call / All-in (5-bet, 100bb) |
   | Cold 4-bet | an open and a 3-bet before you | Fold / Cold 4-bet |
+  | vs All-in (25bb and less) | somebody is all-in, first in or over your raise | Fold / Call |
 
   The table shows everyone's chips: limps and calls in green, raises in orange. The action line reads like "UTG limps, HJ limps, folds to you." Tap the spot-type label (e.g. *Squeeze ⓘ*) for a short definition of the spot and its key terms.
 - **Bet sizes:**
@@ -101,16 +110,18 @@ You get a spot, pick an action and get instant feedback. Play money only: there 
   - Squeezes are the normal 3-bet + one open size per caller.
   - Cold 4-bets are about 2.5× the 3-bet in position and 2.8× out of position.
   - A 5-bet is all-in (100bb).
-- **Learn:** 14 lessons in three tracks:
+  - Short stacks have their own sizes, see [Short-stack ranges](#short-stack-ranges).
+- **Learn:** 19 lessons in four tracks:
 
   | Track | Lessons |
   | --- | --- |
   | Fundamentals | Positions and the hand grid · Bet sizing · Pot odds and equity basics |
   | Preflop | RFI · Facing an open · BB defense · Facing a 3-bet · Limpers · Squeezes · 4-bets · Common mistakes |
   | Postflop | Equity and pot odds in practice · C-betting and board texture · Turn and river |
+  | Short stacks | Effective stacks · 25–40bb · 15bb raise or all-in · 10bb all-in or fold · Calling all-ins |
 
   - Each track card shows its progress and a *Continue* button for its next lesson. A *Recommended next lesson* card is at the top.
-  - Finish Fundamentals to open Preflop and Postflop, which you can then do side by side. Lessons inside a track unlock in order.
+  - Finish Fundamentals to open Preflop and Postflop, which you can then do side by side. Preflop opens Short stacks. Lessons inside a track unlock in order.
   - *Settings → Unlock all lessons* opens everything.
 
   Each lesson has four steps:
@@ -133,7 +144,7 @@ You get a spot, pick an action and get instant feedback. Play money only: there 
   - Anything else played some of the time is Mixed, which earns half credit.
 - **Rating:** Elo-style, starting at 1000. A correct answer on a hard (borderline) hand is worth more, and a mistake on an obvious hand costs more.
 - **Stats:**
-  - Overall accuracy, plus accuracy per spot type (all nine), per position and per lesson quiz
+  - Overall accuracy, plus accuracy per spot type, per position, per stack depth and per lesson quiz
   - Current and best streak
   - "Your weakest spots" (at least 10 hands each), each with a **Drill** button
   - Lesson quiz hands count everywhere, like trainer hands
@@ -164,9 +175,14 @@ src/
   poker/                  Pure TypeScript poker logic: no React, fully unit-tested
     cards.ts              ranks, suits, the 169 hand classes, 13×13 grid, dealing cards
     positions.ts          UTG HJ CO BTN SB BB
-    spots.ts              spot definitions, bet sizes, table state before you act
+    spots.ts              spot definitions, table state before you act
+    sizes.ts              ← STACK DEPTHS and their bet sizes
     ranges/
-      rangeData.ts        ← ALL RANGES LIVE HERE (edit this file)
+      rangeData.ts        ← ALL 100bb RANGES LIVE HERE (edit this file)
+      shortOpens.ts       ← 40, 25 and 15bb opens (edit this file, then run scripts/short-ranges.mjs)
+      shortRanges.ts      answers to those opens, made by scripts/short-ranges.mjs
+      nash10.ts           10bb, calculated by scripts/nash10.mjs
+      basis.ts            the note under the picker: calculated or approximation, blinds, ante
       notation.ts         parser for "AA, ATs+, A5s:50" style notation
       index.ts            expands ranges to full 169-hand tables
       ranges.test.ts      validation: sums to 100%, UTG tighter than BTN, …
@@ -213,6 +229,7 @@ src/
   learn/
     tracks.ts             ← TRACKS: which lessons are in which track, unlocking, next lesson
     postflopLessons.ts    the three postflop lessons
+    shortStackLessons.ts  the five short-stack lessons
     lessons.ts            ← ALL LESSON CONTENT (one object per lesson)
     glossary.ts           ← glossary terms + which terms each spot type shows
     progress.ts           quiz scoring, completion
@@ -236,13 +253,13 @@ src/
                           Checkup, Report, Review, Daily
   router.ts               tiny hash router (#/train?type=RFI), works on GitHub Pages
 public/                   icons (generated by `npm run icons`)
-scripts/generate-icons.mjs, push-fold.mjs
+scripts/generate-icons.mjs, push-fold.mjs, nash10.mjs, short-ranges.mjs (hands.mjs: shared helpers)
 .github/workflows/deploy.yml
 ```
 
 ## Editing the ranges
 
-All ranges are in **`src/poker/ranges/rangeData.ts`**. They are **approximations** of common
+The 100bb ranges are in **`src/poker/ranges/rangeData.ts`**; for the others see [Short-stack ranges](#short-stack-ranges). They are **approximations** of common
 simplified GTO-style 6-max 100bb charts, not solver output, so swap in your own whenever you like.
 The v2 ranges (limpers, squeezes, 4-bets, cold 4-bets) are rougher still and are marked
 `APPROXIMATIONS` in the file.
@@ -338,6 +355,20 @@ Other tunables:
 - `src/coach/types.ts`: checkup lengths (60 / 30), review intervals (1, 3, 7, 14, 30), daily drill size (10, up to 5 reviews), checkup nudge (21 days).
 - `src/coach/checkup.ts` + `config.ts`: what counts as a trivial hand (`CHECKUP_PURE_FREQ`, `CHECKUP_TRIVIAL_RADIUS`).
 
+## Short-stack ranges
+
+Everything assumes 6 players with equal stacks, **blinds of 0.5/1bb and no ante** (the same as the app's Sit & Go), and counts chips, not prizes. Spot ids end in the depth: `RFI:CO@25`, `vsAllin:BB:SB@10`.
+
+| Depth | Spots | Opens | Re-raises | Source |
+| --- | --- | --- | --- | --- |
+| 40bb | RFI, vs Open, BB Defense, vs 3-bet | 2.2bb (SB 2.5bb) | 3-bet to 6.5–8bb, 4-bet all-in | approximation |
+| 25bb | the same, and vs All-in after you raised | 2bb (SB 2.5bb) | 3-bet to 5bb, from the blinds all-in; 4-bet all-in | approximation |
+| 15bb | RFI, vs Open, BB Defense, vs All-in | 2bb (SB 2.5bb) or all-in | all-in | approximation |
+| 10bb | RFI, vs All-in | all-in | none | **calculated** |
+
+- **10bb** (`node scripts/nash10.mjs`, about 2 minutes): the chip-EV Nash equilibrium of all-in or fold, using the app's hand evaluator, with up to two callers. The script checks that nobody can gain by changing their play. A test compares small blind vs big blind with published Nash charts: all-in 58.3% (published 58–58.7%), call 37.4% (37.3–38%).
+- **40, 25 and 15bb:** the opens in `shortOpens.ts` are written by hand. The answers come from `node scripts/short-ranges.mjs` (about 40 seconds), a simplified model: one opponent at a time, and play after the flop is estimated. Not solver output.
+
 ## How postflop grading works
 
 The coach is a set of simple rules on top of real equity numbers. It is **not a solver**.
@@ -362,8 +393,8 @@ A postflop leak needs at least 8 answers in the same kind of spot (from your las
 Live grades are **coach advice, not solver output**, and use the first of these that fits:
 
 1. **A drill's question.** Preflop spots with a chart (six players, 60bb or more, normal bet sizes) and postflop spots that match a drill exactly get that drill's grade. Only these count in your history and leaks. Against a Nit or a Station the live model decides, and the answer only counts when it agrees with the drill.
-2. **The nearest chart.** Other preflop spots borrow the closest chart: fewer players, unusual sizes, shorter stacks. With two players left, the coach opens about 74% of hands on the button.
-3. **Push or fold.** First in with 15bb or less: all-in or fold, from tables made with `node scripts/push-fold.mjs`.
+2. **The nearest chart.** Other preflop spots borrow the closest chart: fewer players, unusual sizes, other stacks. In a Sit & Go the chart is the one of the nearest depth (100, 40, 25, 15 or 10bb) to the effective stack, and with a full table and a stack within 20% of that depth it counts as the drill's question. The cash game always uses the 100bb charts. With two players left, the coach opens about 74% of hands on the button.
+3. **Push or fold.** First in with less than 8bb, after limpers, or with 15bb or less in a cash game: all-in or fold, from tables made with `node scripts/push-fold.mjs`.
 4. **Price.** Calling an all-in, or facing a raise with a short stack: your equity against the hands they are likely to have, compared with the pot odds.
 5. **Postflop.** Heads-up uses the same model as the drills, with the ranges read from this hand and the bot's style. With more players, every option is priced against all of them.
 
@@ -375,7 +406,7 @@ What's approximate:
 ## How the bots work
 
 - **They only see what a player would see:** their own cards, the board, the bets and everyone's style. A test plays thousands of hands and checks that every action is legal.
-- **Before the flop** they play the app's own charts, made wider or tighter and more or less aggressive for each style. With a short stack they use the push/fold tables.
+- **Before the flop** they play the app's own charts, made wider or tighter and more or less aggressive for each style. In a Sit & Go they use the charts of the depth nearest to the effective stack. Below 8bb they go all-in or fold by simple rules.
 - **After the flop** they estimate their equity against the hands the others can hold, then compare it with the pot odds, or with how often a bet would get folds. Styles differ in how often they bet, bluff, raise, call and trap.
 - **Randomness:** close decisions and bet sizes vary, so the same spot isn't always played the same way.
 - **Speed:** a decision takes a few milliseconds in the worker. The "thinking" time is only for show, and is under a second.
@@ -412,8 +443,9 @@ Quizzes in progress and trainer sessions are saved too, so a reload or a visit t
 where you were: the same question or hand, and the same session score. The trainer keeps one session
 per drill, for the 6 most recent drills.
 
-The save format is versioned (`version: 7`). Older data is migrated automatically on first load, and
-older export files (v1–v6) can still be imported. The app never overwrites progress it can't read:
+The save format is versioned (`version: 8`). Older data is migrated automatically on first load, and
+older export files (v1–v7) can still be imported. The app never overwrites progress it can't read:
+- **v7 → v8:** everything is kept. Answers, checkups and reports without a stack depth count as 100bb, and the stack picker starts at 100bb.
 - **v6 → v7:** everything is kept. Play mode starts empty, with the coach on.
 - **v5 → v6:** everything is kept, best scores included. Lessons you could already open before the tracks stay open, even if their track is still locked. Your last training mode is pre-selected in Train.
 - **v4 → v5:** everything is kept. Postflop answers start empty and sounds are on at a low volume. The old save stays in `localStorage` (key `preflop-trainer:data`) as a backup and is no longer updated.

@@ -31,13 +31,14 @@ import { POSTFLOP_DRILL_LABELS } from '../postflop/drill';
 import { POSTFLOP_DRILLS } from '../postflop/types';
 import { href } from '../router';
 import { useAppData } from '../state/store';
-import { QUICK_DRILLS, QUICK_DRILL_IDS, hubHref, openPostflopSessions, openPreflopSessions, type TrainSection } from '../train/train';
+import type { Depth } from '../poker/sizes';
+import { QUICK_DRILLS, hubHref, openPostflopSessions, openPreflopSessions, quickDrillText, quickDrillsAt, type TrainSection } from '../train/train';
 
-const DRILL_GROUPS: { section: TrainSection; columns: string; drills: { link: string; label: string; desc: string }[] }[] = [
+const drillGroups = (stack: Depth): { section: TrainSection; columns: string; drills: { link: string; label: string; desc: string }[] }[] => [
   {
     section: 'preflop',
     columns: 'lg:grid-cols-4',
-    drills: QUICK_DRILL_IDS.map((id) => ({ link: hubHref('preflop', id), label: QUICK_DRILLS[id].label, desc: QUICK_DRILLS[id].description })),
+    drills: quickDrillsAt(stack).map((id) => ({ link: hubHref('preflop', id), label: QUICK_DRILLS[id].label, desc: quickDrillText(id, stack) })),
   },
   {
     section: 'postflop',
@@ -109,7 +110,7 @@ export function HomeScreen() {
       <header className="pt-5 topnav:pt-8">
         <div className="mb-5 flex items-center justify-between topnav:hidden">
           <Logo />
-          <span className="text-caption text-faint">6-max · 100bb · Cash</span>
+          <span className="text-caption text-faint">6-max · 10–100bb</span>
         </div>
         <p className="eyebrow text-mint">{dateLabel}</p>
         <h1 className="mt-1 text-title text-ink">{greeting()}</h1>
@@ -185,7 +186,7 @@ export function HomeScreen() {
 
       {/* Quick drills */}
       <section aria-label="Quick drills" className="space-y-5">
-        {DRILL_GROUPS.map((group, g) => (
+        {drillGroups(data.settings.train.stack).map((group, g) => (
           <div key={group.section}>
             <SectionHeader title={`${SECTION_INFO[group.section].title} drills`} />
             <div className={cx('grid grid-cols-2 gap-2.5 sm:grid-cols-3', group.columns)}>

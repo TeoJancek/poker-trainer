@@ -1,15 +1,18 @@
 /**
  * Daily Drill: 10 hands a day — up to 5 due review cards, the rest from the latest report's top
- * leaks (or your weakest spots when there's no report yet). Streak = consecutive local days with a
+ * leaks (or your weakest spots when there's no report yet). Only stack depths you have trained before come up. Streak = consecutive local days with a
  * completed drill. OWNER: Agent B. Pure functions.
  */
 import { RESULT_SCORE } from '../poker/grading';
 import type { RandomFn } from '../poker/cards';
 import { deal, type DealOptions } from '../poker/dealer';
 import { spotsForDrill } from '../poker/drill';
-import type { HistoryRecord } from '../poker/history';
-import { CORE_SPOT_TYPES, SPOTS, SPOT_TYPE_LABELS, getSpot, type Spot, type SpotType } from '../poker/spots';
+import { depthOf, type HistoryRecord } from '../poker/history';
+import { DEFAULT_DEPTH, DEPTHS, type Depth } from '../poker/sizes';
+import { SPOT_TYPE_LABELS, getSpot, spotsAt, type Spot, type SpotType } from '../poker/spots';
 import { summarize, weakestSpots } from '../poker/stats';
+import { checkupSpotTypes } from './checkup';
+import { previousReport } from './leaks';
 import { formatScore } from '../learn/progress';
 import { addDays, daysBetween, isLocalDate } from './dates';
 import { deckScore } from './deckRun';
@@ -20,8 +23,8 @@ import { DAILY_LENGTH, DAILY_MAX_REVIEW, type DailyDayResult, type DeckItem, typ
 
 export interface DailyInput {
   deck: ReviewDeck;
-  /** The latest leak report, if any. */
-  report?: LeakReport;
+  /** Leak reports, oldest first. */
+  reports?: readonly LeakReport[];
   history: readonly HistoryRecord[];
   /** Postflop answers: with enough of them, postflop leaks join the drill. */
   postflop?: readonly PostflopRecord[];
@@ -65,9 +68,19 @@ function weakSources(history: readonly HistoryRecord[]): Source[] {
   });
 }
 
-/** A brand-new user: one source per core spot type, so the warm-up mixes them. */
-const warmUpSources = (): Source[] =>
-  CORE_SPOT_TYPES.flatMap((type) => preflopSource(SPOTS.filter((s) => s.type === type), {}, { origin: 'weak', target: 'Warm-up' }));
+/** Nothing to work on yet: one source per main spot type, so the warm-up mixes them. */
+const warmUpSources = (stack: Depth): Source[] =>
+  checkupSpotTypes('core', stack).flatMap((type) => preflopSource(spotsAt(stack).filter((s) => s.type === type), {}, { origin: 'weak', target: 'Warm-up' }));
+
+/** The depths with an answer, the last one trained first. A brand-new user starts with 100bb. */
+export function trainedDepths(history: readonly HistoryRecord[]): Depth[] {
+  const last = new Map<Depth, number>();
+  for (const r of history) last.set(depthOf(r), Math.max(r.ts, last.get(depthOf(r)) ?? 0));
+  return last.size ? DEPTHS.filter((d) => last.has(d)).sort((a, b) => last.get(b)! - last.get(a)!) : [DEFAULT_DEPTH];
+}
+
+/** Takes turns: the first of every list, then the second, ... */
+const interleave = <T>(lists: readonly T[][]): T[] => Array.from({ length: Math.max(0, ...lists.map((l) => l.length)) }, (_, i) => lists.flatMap((l) => l.slice(i, i + 1))).flat();
 
 /** Deal `count` hands round-robin over `sources`, never repeating a spot + hand already in `seen`. */
 function dealFrom(sources: Source[], count: number, random: RandomFn, seen: Set<string>): DeckItem[] {
@@ -111,20 +124,27 @@ function withPostflop(preflop: Source[], records: readonly PostflopRecord[], now
 
 /**
  * Build today's 10 hands: up to DAILY_MAX_REVIEW due review cards (most overdue first), then the
- * report's top leaks round-robin — or the weakest spots, or a core warm-up for a new user.
+ * top leaks of the latest report round-robin — or the weakest spots, or a warm-up for a new user. With several trained
+ * depths each brings its own leaks or weak spots, and they take turns.
  * Never the same spot + hand twice. Deterministic for a given `random`.
  */
-export function buildDailyRun({ deck, report, history, postflop = [], today, random = Math.random, now = Date.now() }: DailyInput): DeckRun {
+export function buildDailyRun({ deck, reports = [], history, postflop = [], today, random = Math.random, now = Date.now() }: DailyInput): DeckRun {
   const review = dueReviewItems(deck, today, random, DAILY_MAX_REVIEW);
   const seen = new Set(review.map((it) => reviewCardId(it.spotId, it.hand)));
   const rest = DAILY_LENGTH - review.length;
-  let sources = leakSources(report);
-  if (!sources.length) sources = weakSources(history);
-  if (!sources.length) sources = warmUpSources();
+  const depths = trainedDepths(history);
+  let sources = interleave(
+    depths.map((stack) => {
+      const leaks = leakSources(previousReport(reports, stack));
+      return leaks.length ? leaks : weakSources(history.filter((r) => depthOf(r) === stack));
+    }),
+  );
+  const warmUp = () => interleave(depths.map(warmUpSources));
+  if (!sources.length) sources = warmUp();
   sources = withPostflop(sources, postflop, now);
   const items = [...review, ...dealFrom(sources, rest, random, seen)];
   // A source can run dry (a tiny leak group that's all in review already): top up with a warm-up.
-  if (items.length < DAILY_LENGTH) items.push(...dealFrom(warmUpSources(), DAILY_LENGTH - items.length, random, seen));
+  if (items.length < DAILY_LENGTH) items.push(...dealFrom(warmUp(), DAILY_LENGTH - items.length, random, seen));
   return { id: `daily-${today}-${now}`, kind: 'daily', date: today, items, answers: [], position: 0, finished: false, startedAt: now, updatedAt: now };
 }
 
@@ -184,7 +204,9 @@ export function dailySummary(run: DeckRun, history: readonly HistoryRecord[]): s
   const label = SPOT_TYPE_LABELS[focus];
   const runScores = run.answers.flatMap((a, i) => (getSpot(run.items[i]?.spotId ?? '')?.type === focus ? [RESULT_SCORE[a.result]] : []));
   const since = run.startedAt - DAILY_TREND_WINDOW_DAYS * 86_400_000;
-  const before = history.filter((r) => r.spotType === focus && r.ts < run.startedAt && r.ts >= since);
+  // Compared with the same stack depths.
+  const depths = new Set(run.items.flatMap((item) => { const spot = getSpot(item.spotId); return spot?.type === focus ? [spot.stack] : []; }));
+  const before = history.filter((r) => r.spotType === focus && depths.has(depthOf(r)) && r.ts < run.startedAt && r.ts >= since);
   if (!runScores.length || !before.length) return `${head} — focus: ${label}`;
   const runAccuracy = (runScores.reduce((s, x) => s + x, 0) / runScores.length) * 100;
   const delta = runAccuracy - summarize(before).accuracy;
