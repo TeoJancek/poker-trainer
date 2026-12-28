@@ -80,7 +80,7 @@ const keys = (items: DeckItem[]) => items.map((i) => reviewCardId(i.spotId, i.ha
 
 describe('buildDailyRun', () => {
   it('5 due review cards + 5 hands from the top 3 leaks (round-robin), when ≥ 5 are due', () => {
-    const run = buildDailyRun({ deck: deckWithDue(7), report: report(LEAKS), history: [], today: TODAY, random: seededRandom(1), now: NOW });
+    const run = buildDailyRun({ deck: deckWithDue(7), reports: [report(LEAKS)], history: [], today: TODAY, random: seededRandom(1), now: NOW });
     expect(run).toMatchObject({ kind: 'daily', date: TODAY, id: `daily-${TODAY}-${NOW}`, position: 0, finished: false, answers: [], startedAt: NOW });
     expect(run.items).toHaveLength(DAILY_LENGTH);
     const review = run.items.filter((i) => i.origin === 'review');
@@ -103,11 +103,11 @@ describe('buildDailyRun', () => {
   });
 
   it('fewer due cards → more leak hands', () => {
-    const run = buildDailyRun({ deck: deckWithDue(2), report: report(LEAKS), history: [], today: TODAY, random: seededRandom(2), now: NOW });
+    const run = buildDailyRun({ deck: deckWithDue(2), reports: [report(LEAKS)], history: [], today: TODAY, random: seededRandom(2), now: NOW });
     expect(run.items).toHaveLength(10);
     expect(run.items.filter((i) => i.origin === 'review')).toHaveLength(2);
     expect(run.items.filter((i) => i.origin === 'leak')).toHaveLength(8);
-    const none = buildDailyRun({ deck: emptyDeck(), report: report(LEAKS), history: [], today: TODAY, random: seededRandom(2), now: NOW });
+    const none = buildDailyRun({ deck: emptyDeck(), reports: [report(LEAKS)], history: [], today: TODAY, random: seededRandom(2), now: NOW });
     expect(none.items.filter((i) => i.origin === 'leak')).toHaveLength(10);
   });
 
@@ -116,7 +116,7 @@ describe('buildDailyRun', () => {
       ['RFI:UTG', 'K9o', addDays(TODAY, 1)],
       ['removed:SPOT', 'AA', addDays(TODAY, -30)],
     ]);
-    const run = buildDailyRun({ deck, report: report(LEAKS), history: [], today: TODAY, random: seededRandom(3), now: NOW });
+    const run = buildDailyRun({ deck, reports: [report(LEAKS)], history: [], today: TODAY, random: seededRandom(3), now: NOW });
     expect(run.items.filter((i) => i.origin === 'review').map((i) => i.reviewCardId)).toEqual(['RFI:CO|K9o']);
     expect(run.items).toHaveLength(10);
   });
@@ -131,7 +131,7 @@ describe('buildDailyRun', () => {
       ...Array.from({ length: 5 }, (_, i) => rec('vs3bet:UTG:BB', 'mistake', t + 400 + i)), // < 10 hands: ignored
     ];
     for (const r of [undefined, report([])]) {
-      const run = buildDailyRun({ deck: emptyDeck(), report: r, history, today: TODAY, random: seededRandom(4), now: NOW });
+      const run = buildDailyRun({ deck: emptyDeck(), reports: r ? [r] : [], history, today: TODAY, random: seededRandom(4), now: NOW });
       expect(run.items).toHaveLength(10);
       expect(run.items.every((i) => i.origin === 'weak')).toBe(true);
       expect(run.items.slice(0, 3).map((i) => i.spotId)).toEqual(['bbDefense:BB:BTN', 'vsOpen:BTN:CO', 'RFI:SB']);
@@ -153,9 +153,9 @@ describe('buildDailyRun', () => {
     const tiny = report([leak('T', { spotTypes: ['RFI'], positions: [], spotIds: ['RFI:BTN'], hands: ['AA', 'KK'] })]);
     for (let seed = 1; seed <= 40; seed++) {
       for (const input of [
-        { deck: deckWithDue(seed % 8), report: report(LEAKS) },
-        { deck: deckWithDue(3, [['RFI:BTN', 'AA', TODAY]]), report: tiny },
-        { deck: emptyDeck(), report: undefined },
+        { deck: deckWithDue(seed % 8), reports: [report(LEAKS)] },
+        { deck: deckWithDue(3, [['RFI:BTN', 'AA', TODAY]]), reports: [tiny] },
+        { deck: emptyDeck(), reports: [] },
       ]) {
         const run = buildDailyRun({ ...input, history: [], today: TODAY, random: seededRandom(seed), now: NOW });
         expect(run.items).toHaveLength(DAILY_LENGTH);
@@ -166,14 +166,14 @@ describe('buildDailyRun', () => {
 
   it('a leak that runs out of new hands is topped up with a warm-up', () => {
     const tiny = report([leak('T', { spotTypes: ['RFI'], positions: [], spotIds: ['RFI:BTN'], hands: ['AA', 'KK'] })]);
-    const run = buildDailyRun({ deck: emptyDeck(), report: tiny, history: [], today: TODAY, random: seededRandom(9), now: NOW });
+    const run = buildDailyRun({ deck: emptyDeck(), reports: [tiny], history: [], today: TODAY, random: seededRandom(9), now: NOW });
     const leakHands = run.items.filter((i) => i.origin === 'leak').map((i) => i.hand).sort();
     expect(leakHands).toEqual(['AA', 'KK']);
     expect(run.items.filter((i) => i.target === 'Warm-up')).toHaveLength(8);
   });
 
   it('is deterministic with a seeded random', () => {
-    const input = { deck: deckWithDue(3), report: report(LEAKS), history: [], today: TODAY, now: NOW };
+    const input = { deck: deckWithDue(3), reports: [report(LEAKS)], history: [], today: TODAY, now: NOW };
     expect(buildDailyRun({ ...input, random: seededRandom(11) })).toEqual(buildDailyRun({ ...input, random: seededRandom(11) }));
     expect(buildDailyRun({ ...input, random: seededRandom(11) })).not.toEqual(buildDailyRun({ ...input, random: seededRandom(12) }));
   });

@@ -1,6 +1,7 @@
 import type { HandClass } from './cards';
 import type { Result } from './grading';
 import type { Position } from './positions';
+import { DEFAULT_DEPTH, type Depth } from './sizes';
 import type { ActionKind, SpotType } from './spots';
 
 export const HISTORY_SOURCES = ['lesson', 'checkup', 'review', 'daily', 'play'] as const;
@@ -13,6 +14,8 @@ export interface HistoryRecord {
   ts: number;
   spotId: string;
   spotType: SpotType;
+  /** Stack depth in bb. Answers from before short stacks existed don't have one: they were all 100bb. */
+  stack?: Depth;
   hero: Position;
   villain?: Position;
   hand: HandClass;
@@ -32,3 +35,6 @@ export interface HistoryRecord {
   lessonId?: string;
   checkupId?: string;
 }
+
+/** The stack depth an answer, a checkup or a report belongs to. */
+export const depthOf = (item: { stack?: Depth }): Depth => item.stack ?? DEFAULT_DEPTH;

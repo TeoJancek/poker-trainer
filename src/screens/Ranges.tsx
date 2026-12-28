@@ -5,17 +5,22 @@ import { Card, Chip, HandChip, LinkButton, SectionHeader, BoltIcon } from '../de
 import { explain, handName } from '../poker/explain';
 import { ALL_HANDS, type HandClass } from '../poker/cards';
 import { getRange, rangeSummary } from '../poker/ranges';
-import { ADVANCED_SPOT_TYPES, CORE_SPOT_TYPES, SPOTS, SPOT_TYPE_LABELS, getSpot, type Spot, type SpotType } from '../poker/spots';
+import { DEFAULT_DEPTH, type Depth } from '../poker/sizes';
+import { ADVANCED_SPOT_TYPES, CORE_SPOT_TYPES, SPOT_TYPE_LABELS, getSpot, spotTypesAt, spotsAt, type Spot, type SpotType } from '../poker/spots';
+import { updateSettings, useSettings } from '../state/store';
+import { StackPicker } from '../components/StackPicker';
 import { href, navigate, useRoute } from '../router';
 import { ACTION_COLORS } from '../components/theme';
 import type { Position } from '../poker/positions';
 
-const heroesFor = (type: SpotType): Position[] => [...new Set(SPOTS.filter((s) => s.type === type).map((s) => s.hero))];
-const scenariosFor = (type: SpotType, hero: Position): Spot[] => SPOTS.filter((s) => s.type === type && s.hero === hero);
+const heroesFor = (stack: Depth, type: SpotType): Position[] => [...new Set(spotsAt(stack).filter((s) => s.type === type).map((s) => s.hero))];
+const scenariosFor = (stack: Depth, type: SpotType, hero: Position): Spot[] => spotsAt(stack).filter((s) => s.type === type && s.hero === hero);
 
-/** Keep as much of the current selection as possible when switching type or seat. */
-function findSpot(type: SpotType, hero?: Position, others: readonly Position[] = []): Spot {
-  const candidates = SPOTS.filter((s) => s.type === type);
+/** Keep as much of the current selection as possible when switching depth, type or seat. */
+function findSpot(stack: Depth, type: SpotType, hero?: Position, others: readonly Position[] = []): Spot {
+  const ofType = spotsAt(stack).filter((s) => s.type === type);
+  // Not every type exists at every depth.
+  const candidates = ofType.length ? ofType : spotsAt(stack);
   const key = others.join('+');
   return (
     candidates.find((s) => s.hero === hero && s.others.join('+') === key) ??
@@ -34,22 +39,37 @@ const SCENARIO_LABEL: Partial<Record<SpotType, string>> = {
   bbVsLimp: 'Limpers',
   squeeze: 'Open + caller',
   cold4bet: 'Open + 3-bet',
+  vsAllin: 'All-in from',
 };
 
 /** Chip text: just the villain's seat for heads-up spots, else the scenario ("UTG open + HJ call"). */
 const HEADS_UP: SpotType[] = ['vsOpen', 'bbDefense', 'vs3bet', 'vs4bet'];
-const scenarioText = (spot: Spot) => (HEADS_UP.includes(spot.type) ? spot.villain : spot.scenario.replace(/^vs /, ''));
+const scenarioText = (spot: Spot) =>
+  spot.type === 'vsAllin' ? `${spot.villain}${spot.heroActed ? ' over your raise' : ''}` : (HEADS_UP.includes(spot.type) ? spot.villain : spot.scenario.replace(/^vs /, ''));
 
 export function RangesScreen() {
   const { params } = useRoute();
-  const spot = getSpot(params.get('spot') ?? '') ?? SPOTS[0];
+  const { train } = useSettings();
+  const spot = getSpot(params.get('spot') ?? '') ?? spotsAt(train.stack)[0];
+  const { stack } = spot;
   const paramHand = params.get('hand');
   const [selected, setSelected] = useState<HandClass>(paramHand && ALL_HANDS.includes(paramHand) ? paramHand : 'AKo');
   const range = getRange(spot.id);
   const summary = useMemo(() => rangeSummary(spot.id), [spot.id]);
 
   const go = (s: Spot) => navigate('/ranges', { spot: s.id, hand: selected });
-  const scenarios = scenariosFor(spot.type, spot.hero);
+  const scenarios = scenariosFor(stack, spot.type, spot.hero);
+  const pickStack = (next: Depth) => {
+    updateSettings({ train: { ...train, stack: next } });
+    go(findSpot(next, spot.type, spot.hero, spot.others));
+  };
+  const groups =
+    stack === DEFAULT_DEPTH
+      ? [
+          { title: 'Core spots', types: CORE_SPOT_TYPES },
+          { title: 'Advanced spots', types: ADVANCED_SPOT_TYPES },
+        ]
+      : [{ title: 'Spots', types: spotTypesAt(stack) }];
 
   return (
     <div>
@@ -57,15 +77,16 @@ export function RangesScreen() {
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:items-start">
         <div className="space-y-4 lg:order-2">
           <Card className="space-y-4">
-            {[
-              { title: 'Core spots', types: CORE_SPOT_TYPES },
-              { title: 'Advanced spots', types: ADVANCED_SPOT_TYPES },
-            ].map((group) => (
+            <div>
+              <SectionHeader title="Stack" className="mb-2" as="h3" />
+              <StackPicker value={stack} onChange={pickStack} />
+            </div>
+            {groups.map((group) => (
               <div key={group.title}>
                 <SectionHeader title={group.title} className="mb-2" as="h3" />
                 <div className="flex flex-wrap gap-2">
                   {group.types.map((t) => (
-                    <Chip key={t} selected={t === spot.type} onClick={() => go(findSpot(t, spot.hero, spot.others))}>
+                    <Chip key={t} selected={t === spot.type} onClick={() => go(findSpot(stack, t, spot.hero, spot.others))}>
                       {SPOT_TYPE_LABELS[t]}
                     </Chip>
                   ))}
@@ -75,8 +96,8 @@ export function RangesScreen() {
             <div>
               <SectionHeader title="Your position" className="mb-2" as="h3" />
               <div className="flex flex-wrap gap-2">
-                {heroesFor(spot.type).map((p) => (
-                  <Chip key={p} selected={p === spot.hero} onClick={() => go(findSpot(spot.type, p, spot.others))}>
+                {heroesFor(stack, spot.type).map((p) => (
+                  <Chip key={p} selected={p === spot.hero} onClick={() => go(findSpot(stack, spot.type, p, spot.others))}>
                     {p}
                   </Chip>
                 ))}
@@ -98,7 +119,7 @@ export function RangesScreen() {
 
           <Card>
             <SectionHeader title={spot.title} subtitle="Share of all 1,326 combos" className="mb-2.5" as="h3" />
-            <div className={spot.actions.length === 2 ? 'grid grid-cols-2 gap-2' : 'grid grid-cols-3 gap-2'}>
+            <div className={spot.actions.length % 2 === 0 ? 'grid grid-cols-2 gap-2' : 'grid grid-cols-3 gap-2'}>
               {spot.actions.map((a) => (
                 <div key={a.kind} className="rounded-tile border border-line bg-surface-2 px-3 py-2">
                   <div className="flex items-center gap-1.5 text-caption text-muted">

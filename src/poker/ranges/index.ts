@@ -1,13 +1,19 @@
 /**
- * Expands RANGE_DATA into full 169-hand tables (cached) and exposes lookups.
+ * Expands the range data (100bb by hand, 10bb calculated, the depths between approximated) into full 169-hand tables (cached) and exposes lookups.
  */
 import { ALL_HANDS, TOTAL_COMBOS, combos, type HandClass } from '../cards';
 import { ACTION_KINDS, getSpot, type ActionKind, type Spot } from '../spots';
 import { fillAllHands, parseRange } from './notation';
+import { NASH_10BB } from './nash10';
 import { RANGE_DATA } from './rangeData';
+import { SHORT_OPENS } from './shortOpens';
+import { SHORT_RANGES } from './shortRanges';
 import type { ActionFrequencies, RangeSource, SpotRange } from './types';
 
 export type { ActionFrequencies, SpotRange, RangeSource } from './types';
+
+/** Every range by spot id. The depth is part of the id, so the parts never overlap. */
+export const ALL_RANGES: Readonly<Record<string, RangeSource>> = { ...RANGE_DATA, ...SHORT_OPENS, ...SHORT_RANGES, ...NASH_10BB };
 
 const round = (n: number) => Math.round(n * 100) / 100;
 
@@ -39,13 +45,13 @@ export function expandRangeSource(
 const cache = new Map<string, SpotRange>();
 
 export function hasRange(spotId: string): boolean {
-  return spotId in RANGE_DATA;
+  return spotId in ALL_RANGES;
 }
 
 export function getRange(spotId: string): SpotRange {
   let table = cache.get(spotId);
   if (!table) {
-    const source = RANGE_DATA[spotId];
+    const source = ALL_RANGES[spotId];
     if (!source) throw new Error(`No range data for spot ${spotId}`);
     const remainder = getSpot(spotId)?.actions.some((a) => a.kind === 'check') ? 'check' : 'fold';
     table = expandRangeSource(source, spotId, remainder);

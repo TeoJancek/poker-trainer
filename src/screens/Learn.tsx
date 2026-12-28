@@ -430,6 +430,7 @@ function QuizStep({ lesson, run }: { lesson: Lesson; run: QuizRun }) {
           ts: Date.now(),
           spotId: spot.id,
           spotType: spot.type,
+          stack: spot.stack,
           hero: spot.hero,
           villain: spot.villain,
           hand: item.hand,

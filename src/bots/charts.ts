@@ -1,6 +1,7 @@
 /** The app's preflop charts, bent by a style: wider or tighter, more raises or more calls. */
 import { ALL_HANDS, TOTAL_COMBOS } from '../poker/cards';
 import { getRange } from '../poker/ranges';
+import { DEFAULT_DEPTH } from '../poker/sizes';
 import { COMBO_COUNT, playability, widthOf } from './hands';
 import type { PreflopLine } from './line';
 import { STYLES } from './styles';
@@ -49,8 +50,8 @@ export function planFor(line: PreflopLine, style: BotStyle): Plan {
     const bend = STYLES[style].preflop[line.kind];
     const raise = Float64Array.from(ALL_HANDS, (h) => (chart[h].raise + chart[h].allin) / 100);
     const play = Float64Array.from(ALL_HANDS, (h, i) => raise[i] + chart[h].call / 100);
-    // With one opponent the button plays most hands.
-    const wide = line.headsUp && line.kind === 'open' ? 1.55 : 1;
+    // With one opponent the button plays most hands. All-in or fold is the same as in the small blind.
+    const wide = line.headsUp && line.kind === 'open' && line.spot.stack > 15 ? 1.55 : 1;
     const shrink = size * line.discount * wide;
     const raiseWidth = Math.min(0.9, widthOf(raise) * bend.raise * shrink);
     const playWidth = Math.min(0.95, Math.max(widthOf(play) * bend.play, bend.floor ?? 0) * shrink);
@@ -62,4 +63,16 @@ export function planFor(line: PreflopLine, style: BotStyle): Plan {
     cache.set(key, plan);
   }
   return plan;
+}
+
+/** How often the raise is all-in: with a short stack the charts go all-in with some hands and raise small with others. */
+export function allInShare(line: PreflopLine, hand: number): number {
+  const { spot } = line;
+  if (spot.stack === DEFAULT_DEPTH) return 0;
+  const offers = (kind: 'raise' | 'allin') => spot.actions.some((a) => a.kind === kind);
+  if (!offers('raise')) return 1;
+  const { raise, allin } = getRange(spot.id)[ALL_HANDS[hand]];
+  if (raise + allin > 0) return allin / (raise + allin);
+  // A hand only this style plays. Facing a raise the chart's small raise is the usual one, first in with 15bb all-in is.
+  return offers('allin') && line.kind === 'open' ? 1 : 0;
 }

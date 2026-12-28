@@ -12,7 +12,7 @@ import { getRange } from '../poker/ranges';
 import type { ActionKind } from '../poker/spots';
 import { ALLIN_ORDER, CLASSES, CLASS_SIZE, COMBO_COUNT, PLAY_ORDER } from './hands';
 import { MAX_TABLE_BB, PUSH_FOLD_BB, callLimits, shoveLimits, type Caller } from './pushFold';
-import { chartFor, chartPositions, preflopLine, type ChartMatch, type PreflopSpot, type PreflopStep } from './preflopLine';
+import { chartDepth, chartFor, chartPositions, preflopLine, type ChartMatch, type PreflopSpot, type PreflopStep } from './preflopLine';
 
 /** Size of a range compared with the chart. */
 const STYLE: Record<BotStyle | 'human', { open: number; limp: number; call: number; raise: number }> = {
@@ -71,6 +71,7 @@ function fillTop(range: Float64Array, share: number, order: Uint8Array): Float64
 }
 
 const less = (a: Float64Array, b: Float64Array) => a.map((x, i) => Math.max(0, x - b[i]));
+const both = (a: Float64Array, b: Float64Array) => a.map((x, i) => Math.min(1, x + b[i]));
 const either = (a: Float64Array, b: Float64Array) => a.map((x, i) => Math.max(x, b[i]));
 
 /** From a push/fold table: hands whose limit is above the stack, soft around the edge. */
@@ -97,7 +98,8 @@ export function preflopChances(step: PreflopStep, match: ChartMatch | null, styl
   const jam = raised && (step.allIn || step.to >= 0.6 * effective * bigBlind);
 
   if (!raises.length) {
-    const opens = chart ? resize(chartKind(chart.id, 'raise'), limpers.length ? s.raise : s.open * (step.headsUp ? 1.55 : 1)) : fillTop(ALL, 0.1 * s.raise, PLAY_ORDER);
+    // With a short stack the chart goes all-in with part of its opens.
+    const opens = chart ? resize(both(chartKind(chart.id, 'raise'), chartKind(chart.id, 'allin')), limpers.length ? s.raise : s.open * (step.headsUp && chart.stack > PUSH_FOLD_BB ? 1.55 : 1)) : fillTop(ALL, 0.1 * s.raise, PLAY_ORDER);
     if (raised) {
       if (!jam) return opens;
       if (effective > SHORT_BB) return fillTop(ALL, 0.06 * s.open, ALLIN_ORDER);
@@ -122,7 +124,7 @@ export function preflopChances(step: PreflopStep, match: ChartMatch | null, styl
   }
 
   if (chart) {
-    const reraises = either(chartKind(chart.id, 'raise'), chartKind(chart.id, 'allin'));
+    const reraises = both(chartKind(chart.id, 'raise'), chartKind(chart.id, 'allin'));
     const raising = resize(reraises, s.raise);
     if (raised) {
       if (jam && effective <= SHORT_BB) return resize(either(raising, within(callLimits(last.behind, callerOf(step, bigBlind)), effective * 0.8)), 1, ALL, ALLIN_ORDER);
@@ -166,7 +168,7 @@ export function preflopRanges(view: TableView): (Float64Array | null)[] {
       ranges[step.seat] = null;
       continue;
     }
-    const chances = preflopChances(step, chartFor(step, positions), view.styles[step.seat], view.bigBlind, range);
+    const chances = preflopChances(step, chartFor(step, positions, chartDepth(view, step)), view.styles[step.seat], view.bigBlind, range);
     for (let i = 0; i < CLASSES; i++) range[i] *= Math.max(FLOOR, chances[i]);
   }
   return ranges;

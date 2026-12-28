@@ -11,6 +11,7 @@ import type { Card, HandClass } from '../poker/cards';
 import type { DrillConfig } from '../poker/drill';
 import type { Result } from '../poker/grading';
 import type { Position } from '../poker/positions';
+import type { Depth } from '../poker/sizes';
 import type { ActionKind, SpotType } from '../poker/spots';
 import type { PostflopChoice } from '../postflop/types';
 
@@ -148,7 +149,7 @@ export interface Strength {
 }
 
 export type CheckupKind = 'full' | 'quick';
-/** core = RFI, vs Open, BB Defense, vs 3-bet. all = every spot type. */
+/** core = RFI, vs Open, BB Defense, vs 3-bet. all = every spot type. With a short stack both are every type of that depth. */
 export type CheckupScope = 'core' | 'all';
 
 export interface LeakReport {
@@ -158,6 +159,8 @@ export interface LeakReport {
   checkupId: string;
   kind: CheckupKind;
   scope: CheckupScope;
+  /** Stack depth in bb; unset = 100bb. Everything in the report is about this depth only. */
+  stack?: Depth;
   /** "low" for a quick (30-hand) checkup — the UI says it's less reliable. */
   reliability: 'normal' | 'low';
   /** The checkup itself (unweighted): hands and accuracy (0..100, mixed = ½). This is the report's score. */
@@ -209,6 +212,8 @@ export interface CheckupRun {
   id: string;
   kind: CheckupKind;
   scope: CheckupScope;
+  /** Stack depth in bb; unset = 100bb. */
+  stack?: Depth;
   items: CheckupItem[];
   answers: CheckupAnswer[];
   startedAt: number;
@@ -218,7 +223,7 @@ export interface CheckupRun {
 // ───────────────────────────── Review deck (spaced repetition) ─────────────────────────────
 
 export interface ReviewCard {
-  /** reviewCardId(spotId, hand) = "spotId|hand". */
+  /** reviewCardId(spotId, hand) = "spotId|hand". The spot id holds the stack depth, so every depth has its own card. */
   id: string;
   /** A preflop spot id, or a postflop scenario id. */
   spotId: string;

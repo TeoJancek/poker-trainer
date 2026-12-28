@@ -11,6 +11,7 @@ import {
   CheckIcon,
   ChevronDownIcon,
   ChevronRightIcon,
+  ChipsIcon,
   GridIcon,
   IconBadge,
   LinkButton,
@@ -46,7 +47,7 @@ import { href, navigate, useRoute } from '../../router';
 import { startQuiz, useAppData } from '../../state/store';
 import type { AppData } from '../../state/types';
 
-const TRACK_ICONS: Record<TrackId, IconComponent> = { fundamentals: GridIcon, preflop: CardsIcon, postflop: BoardIcon };
+const TRACK_ICONS: Record<TrackId, IconComponent> = { fundamentals: GridIcon, preflop: CardsIcon, postflop: BoardIcon, 'short-stacks': ChipsIcon };
 
 /** Start a lesson's quiz from question 1 and open it. */
 export function restartQuiz(lessonId: string, replace = false) {

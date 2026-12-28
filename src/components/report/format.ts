@@ -1,6 +1,7 @@
 /** Date and label formatting shared by the Checkup, Report and Review screens. */
 import { daysBetween, parseLocalDate } from '../../coach/dates';
 import type { CheckupKind, CheckupScope, LocalDate } from '../../coach/types';
+import type { Depth } from '../../poker/sizes';
 import type { Tone } from '../theme';
 
 const asDate = (date: LocalDate) => {
@@ -39,6 +40,9 @@ export function untilText(date: LocalDate, today: LocalDate): string {
 
 export const KIND_LABEL: Record<CheckupKind, string> = { full: 'Full checkup', quick: 'Quick checkup' };
 export const SCOPE_LABEL: Record<CheckupScope, string> = { core: 'Core spots', all: 'All spot types' };
+
+/** " · 25bb" for a checkup or report with a short stack; nothing for 100bb, the usual one. */
+export const depthText = ({ stack }: { stack?: Depth }): string => (stack ? ` · ${stack}bb` : '');
 
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 

@@ -2,10 +2,11 @@
  * The Train hub without its looks: the sections, what each one can deal, and the sessions to resume.
  * A section only opens its picker. A drill opens from a link that names it: Start, Resume, or a coach link.
  */
-import { dealingForMode, drillForMode, MODE_INFO, TRAINING_MODES } from '../poker/modes';
+import { dealingForMode, drillForMode, MODE_INFO, TRAINING_MODES, type TrainingMode } from '../poker/modes';
 import type { DealingMode } from '../poker/dealer';
 import { drillLabel, drillToParams, type DrillConfig } from '../poker/drill';
-import { SPOT_TYPES, type SpotType } from '../poker/spots';
+import { DEFAULT_DEPTH, DEPTHS, isDepth, type Depth } from '../poker/sizes';
+import { SPOT_TYPES, SPOT_TYPE_LABELS, spotTypesAt, type SpotType } from '../poker/spots';
 import { postflopDrillLabel, postflopDrillToParams } from '../postflop/drill';
 import { MATCHUPS, POSTFLOP_DRILLS, type Matchup, type PostflopDrill, type PostflopDrillConfig, type PostflopSnapshot } from '../postflop/types';
 import { PLAY_GAMES, type PlayGame } from '../play/types';
@@ -21,6 +22,7 @@ export const QUICK_DRILLS = {
   vsOpen: { label: 'vs Open', description: 'Fold, call or 3-bet a raise', spotTypes: ['vsOpen'] },
   bbDefense: { label: 'BB Defense', description: 'Defend your big blind', spotTypes: ['bbDefense'] },
   vs3bet: { label: 'vs 3-bet', description: 'Your open got re-raised', spotTypes: ['vs3bet'] },
+  vsAllin: { label: 'vs All-in', description: 'Someone is all-in: call or fold', spotTypes: ['vsAllin'] },
   limpers: { label: 'vs Limpers', description: 'Iso-raise, limp behind or fold', spotTypes: ['vsLimp', 'bbVsLimp'] },
   squeeze: { label: 'Squeeze', description: 'A raise and a call before you', spotTypes: ['squeeze'] },
   fourBets: { label: '4-bets', description: 'Facing a 4-bet, or cold 4-betting', spotTypes: ['vs4bet', 'cold4bet'] },
@@ -29,17 +31,40 @@ export const QUICK_DRILLS = {
 export type QuickDrill = keyof typeof QUICK_DRILLS;
 export const QUICK_DRILL_IDS = Object.keys(QUICK_DRILLS) as QuickDrill[];
 
+/** Mixed has every spot of its depth; the others exist where their spots do. */
+const existsAt = (id: QuickDrill, stack: Depth) => id === 'mixed' || QUICK_DRILLS[id].spotTypes.some((t) => spotTypesAt(stack).includes(t));
+export const quickDrillsAt = (stack: Depth): QuickDrill[] => QUICK_DRILL_IDS.filter((id) => existsAt(id, stack));
+
+/** What a quick drill is about at a depth: with a short stack the answers are different ones. */
+export function quickDrillText(id: QuickDrill, stack: Depth): string {
+  if (id === 'RFI' && stack === 15) return 'Folded to you: raise, all-in or fold';
+  if (id === 'RFI' && stack === 10) return 'Folded to you: all-in or fold';
+  if (id === 'vsOpen' && stack === 25) return 'Fold, call, 3-bet or go all-in';
+  if (id === 'vsOpen' && stack === 15) return 'Fold, call or go all-in';
+  return QUICK_DRILLS[id].description;
+}
+
+/** What a mode deals at a depth. */
+export function modeText(mode: TrainingMode, stack: Depth): string {
+  if (stack === DEFAULT_DEPTH || mode === 'custom') return MODE_INFO[mode].description;
+  const names = drillForMode(mode, { spotTypes: [], positions: [] }, stack).spotTypes.map((t) => SPOT_TYPE_LABELS[t]).join(', ');
+  if (mode === 'beginner') return `${names}: clear-cut hands only, simple explanations.`;
+  return mode === 'standard' ? `${names}. Mixed hands included.` : `Every spot with ${stack}bb, focused on close decisions.`;
+}
+
 /** What's picked in each section. Saved with the settings, so it's pre-selected next time. */
 export interface TrainChoices {
   /** The section that was open last. */
   section: TrainSection;
   /** 'mode' = the training mode in `settings.mode`. */
   preflop: 'mode' | QuickDrill;
+  /** Stack depth of the preflop drills and of the range viewer. */
+  stack: Depth;
   postflop: { drill: PostflopDrill | 'mixed'; matchups: Matchup[] };
   play: PlayGame;
 }
 
-export const DEFAULT_TRAIN_CHOICES: TrainChoices = { section: 'preflop', preflop: 'mode', postflop: { drill: 'mixed', matchups: [] }, play: 'cash' };
+export const DEFAULT_TRAIN_CHOICES: TrainChoices = { section: 'preflop', preflop: 'mode', stack: DEFAULT_DEPTH, postflop: { drill: 'mixed', matchups: [] }, play: 'cash' };
 
 const oneOf = <T extends string>(list: readonly T[], v: unknown): v is T => (list as readonly unknown[]).includes(v);
 
@@ -51,6 +76,7 @@ export function parseTrainChoices(raw: unknown): TrainChoices {
   return {
     section: oneOf(TRAIN_SECTIONS, r.section) ? r.section : d.section,
     preflop: r.preflop === 'mode' || oneOf(QUICK_DRILL_IDS, r.preflop) ? r.preflop : d.preflop,
+    stack: isDepth(r.stack) ? r.stack : d.stack,
     postflop: {
       drill: oneOf(POSTFLOP_DRILLS, post.drill) ? post.drill : d.postflop.drill,
       matchups: Array.isArray(post.matchups) ? MATCHUPS.filter((m) => (post.matchups as unknown[]).includes(m)) : [],
@@ -66,7 +92,11 @@ export const hubHref = (section: TrainSection, pick?: QuickDrill | PostflopDrill
 
 /** What `pick` in a hub link selects, or null when the section doesn't know it. */
 export function pickedChoices(choices: TrainChoices, section: TrainSection, pick: string | null): TrainChoices | null {
-  if (section === 'preflop' && oneOf(QUICK_DRILL_IDS, pick)) return { ...choices, section, preflop: pick };
+  if (section === 'preflop' && oneOf(QUICK_DRILL_IDS, pick)) {
+    // A drill your depth doesn't have brings its own.
+    const stack = existsAt(pick, choices.stack) ? choices.stack : DEPTHS.find((d) => existsAt(pick, d))!;
+    return { ...choices, section, preflop: pick, stack };
+  }
   if (section === 'postflop' && (pick === 'mixed' || oneOf(POSTFLOP_DRILLS, pick))) return { ...choices, section, postflop: { ...choices.postflop, drill: pick } };
   if (section === 'play' && oneOf(PLAY_GAMES, pick)) return { ...choices, section, play: pick };
   return null;
@@ -74,22 +104,29 @@ export function pickedChoices(choices: TrainChoices, section: TrainSection, pick
 
 // ───────────── Preflop ─────────────
 
+/** The pick that counts at the chosen depth. A quick drill that doesn't exist there waits until you're back at one that has it. */
+export const preflopChoice = ({ preflop, stack }: TrainChoices): TrainChoices['preflop'] => (preflop === 'mode' || existsAt(preflop, stack) ? preflop : 'mode');
+
 export function preflopDrill(settings: Settings): DrillConfig {
-  const { preflop } = settings.train;
-  if (preflop === 'mode') return drillForMode(settings.mode, settings);
-  const { spotTypes, label } = QUICK_DRILLS[preflop];
+  const { stack } = settings.train;
+  const preflop = preflopChoice(settings.train);
+  if (preflop === 'mode') return drillForMode(settings.mode, settings, stack);
+  const { label } = QUICK_DRILLS[preflop];
+  const spotTypes: SpotType[] = preflop === 'mixed' ? spotTypesAt(stack) : [...QUICK_DRILLS[preflop].spotTypes];
   // Mixed and single spot types get their name from drillLabel.
-  return { spotTypes: [...spotTypes], positions: [], ...(spotTypes.length === 2 ? { label } : {}) };
+  return { spotTypes, positions: [], ...(stack === DEFAULT_DEPTH ? {} : { stack }), ...(spotTypes.length === 2 && preflop !== 'mixed' ? { label } : {}) };
 }
 
 export function preflopHref(settings: Settings): string {
-  return settings.train.preflop === 'mode' ? href('/train', { mode: settings.mode }) : href('/train', drillToParams(preflopDrill(settings)));
+  const { stack } = settings.train;
+  const short: Record<string, string> = stack === DEFAULT_DEPTH ? {} : { stack: String(stack) };
+  return preflopChoice(settings.train) === 'mode' ? href('/train', { mode: settings.mode, ...short }) : href('/train', drillToParams(preflopDrill(settings)));
 }
 
 /** Modes may have their own way of dealing; every other drill uses your preference. */
 export function dealingForDrill(drill: DrillConfig, settings: Settings): DealingMode {
   const key = trainerKey(drill);
-  const mode = TRAINING_MODES.find((m) => drill.label === MODE_INFO[m].label && trainerKey(drillForMode(m, settings)) === key);
+  const mode = TRAINING_MODES.find((m) => drill.label === MODE_INFO[m].label && trainerKey(drillForMode(m, settings, drill.stack)) === key);
   return mode ? dealingForMode(mode, settings.dealing) : settings.dealing;
 }
 
@@ -145,7 +182,12 @@ function openAll<T extends TrainerSnapshot | PostflopSnapshot>(sessions: Record<
   return played.length ? played : all.slice(0, 1);
 }
 
-const preflopLabel = (key: string) => drillLabel(JSON.parse(key) as DrillConfig);
+/** "Standard · 25bb"; exact spots have the depth in their title. */
+const preflopLabel = (key: string) => {
+  const drill = JSON.parse(key) as DrillConfig;
+  const label = drillLabel(drill);
+  return drill.stack && !label.endsWith('bb') ? `${label} · ${drill.stack}bb` : label;
+};
 const postflopLabel = (key: string) => postflopDrillLabel(JSON.parse(key) as PostflopDrillConfig);
 
 /** The sessions to resume in a section, the one you played last first. */

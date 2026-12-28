@@ -3,9 +3,10 @@
  * Rule-based: hand category × main action, plus one sentence of positional context.
  */
 import { parseHandClass, rankIndex, type HandClass } from './cards';
-import { isInPositionPostflop, POSITION_NAMES } from './positions';
-import type { ActionFrequencies } from './ranges';
-import type { ActionKind, Spot, SpotType } from './spots';
+import { isInPositionPostflop, POSITIONS, POSITION_NAMES, positionIndex } from './positions';
+import { getFrequencies, type ActionFrequencies } from './ranges';
+import { DEFAULT_DEPTH, type Depth } from './sizes';
+import { entryRangeSpotId, formatBb, potBeforeHero, seatStates, type ActionKind, type Spot, type SpotType } from './spots';
 
 export type HandCategory =
   | 'premiumPair'
@@ -48,6 +49,88 @@ export function categorize(hand: HandClass): HandCategory {
 }
 
 type ActionRole = 'raise' | 'call' | 'fold';
+
+/** Why a hand goes all-in, calls an all-in or folds when everything is at stake: no flop to play, so only equity and folds count. */
+const ALLIN_REASONS: Record<HandCategory, Record<ActionRole, string>> = {
+  premiumPair: {
+    raise: 'it is far ahead of every hand that calls',
+    call: 'it is far ahead of the range that goes all-in',
+    fold: 'even a premium pair has to give up against an extremely strong range',
+  },
+  bigPair: {
+    raise: 'it is ahead of most hands that call, and folds win the blinds right away',
+    call: 'it beats the smaller pairs and has a small edge over two high cards',
+    fold: 'the range you are up against is so strong that even a big pair is behind too often',
+  },
+  midPair: {
+    raise: 'most hands fold, and against two high cards you are a small favourite',
+    call: 'it is a small favourite against two high cards, and the money already in the pot covers the rest',
+    fold: 'you are at best a small favourite against high cards and far behind bigger pairs, which is not worth your stack here',
+  },
+  smallPair: {
+    raise: 'most hands fold, and when you are called you usually still have about 40–50% to win',
+    call: 'it is about even against two high cards, and the money already in the pot makes that enough',
+    fold: 'it is about even at best and far behind bigger pairs, and there is no set to hope for at a good price',
+  },
+  aceKing: {
+    raise: 'it blocks AA and KK, dominates the other aces and is never far behind except against those two',
+    call: 'it dominates the other aces and kings and is close to even against pairs',
+    fold: 'AK is rarely a fold, but this range is extremely strong',
+  },
+  bigAce: {
+    raise: 'it blocks the hands that call and dominates weaker aces when they do',
+    call: 'it dominates the weaker aces in that range and has two high cards against the pairs',
+    fold: 'it is too often up against a better ace or a pair to risk your stack here',
+  },
+  suitedWheelAce: {
+    raise: 'the ace blocks strong hands, and with a flush and a straight to hit it is rarely in terrible shape when called',
+    call: 'an ace is often the best high card against such a wide range, and the flush helps',
+    fold: 'the kicker is too weak: too many hands in that range are a better ace or a pair',
+  },
+  suitedAce: {
+    raise: 'the ace blocks strong hands, and folds win the blinds right away',
+    call: 'an ace is often the best high card against such a wide range, and the flush helps',
+    fold: 'the kicker is too weak: too many hands in that range are a better ace or a pair',
+  },
+  offsuitAce: {
+    raise: 'the ace blocks strong hands, and folds win the blinds right away',
+    call: 'an ace is often the best high card against such a wide range',
+    fold: 'it is dominated by every better ace, and those are a big part of the hands it runs into',
+  },
+  suitedBroadway: {
+    raise: 'it wins the pot when everybody folds and still has good equity when called',
+    call: 'two high suited cards have enough equity against this range at this price',
+    fold: 'it looks good, but it is often dominated by a better ace or king',
+  },
+  offsuitBroadway: {
+    raise: 'it wins the pot when everybody folds and still has fair equity when called',
+    call: 'two high cards have enough equity against this range at this price',
+    fold: 'it is often dominated by a better ace or king, and it has no flush to fall back on',
+  },
+  suitedConnector: {
+    raise: 'it is rarely dominated, so it still wins about a third of the time when called, and folds do the rest',
+    call: 'it is rarely dominated and the price is good enough',
+    fold: 'it needs to see a flop, and there are not enough folds or not a good enough price here',
+  },
+  suitedOther: {
+    raise: 'so few players are left that folds alone make it worth it',
+    call: 'the range you face is so wide that this has enough equity at this price',
+    fold: 'it has too little equity when the money goes in',
+  },
+  offsuitOther: {
+    raise: 'so few players are left that folds alone make it worth it',
+    call: 'the range you face is so wide that this has enough equity at this price',
+    fold: 'it has too little equity when the money goes in',
+  },
+};
+
+/** What changes for a call when there is little behind to win after the flop. */
+const SHORT_CALL: Partial<Record<HandCategory, string>> = {
+  premiumPair: 'it is strong enough to trap: with a short stack the rest of the money goes in after the flop anyway',
+  midPair: 'it is often the best hand already, and the price to see a flop is good',
+  smallPair: 'the price is good and it is often the best hand on a low flop (there is too little behind to call only for a set)',
+  suitedConnector: 'it makes straights and flushes and the price is good; with less behind there is less to win, so weaker ones fold',
+};
 
 const REASONS: Record<HandCategory, Record<ActionRole, string>> = {
   premiumPair: {
@@ -139,6 +222,7 @@ const RAISE_NAME: Record<SpotType, string> = {
   squeeze: 'squeeze',
   vs4bet: '5-bet',
   cold4bet: 'cold 4-bet',
+  vsAllin: 'raise',
 };
 
 export function actionName(spot: Spot, kind: ActionKind): string {
@@ -168,7 +252,7 @@ function verdict(spot: Spot, freqs: ActionFrequencies): { main: ActionKind; text
   const mainFreq = freqs[main];
   const name = (k: ActionKind) => actionName(spot, k);
   const article = (word: string) => (/^[aeiou]/i.test(word) ? 'an' : 'a');
-  if (mainFreq >= 95 || !second) return { main, text: `${article(name(main))} clear ${name(main)}` };
+  if (mainFreq >= 95 || !second) return { main, text: `a clear ${name(main)}` };
   if (mainFreq >= 50) {
     return { main, text: `mostly ${article(name(main))} ${name(main)}, sometimes ${article(name(second))} ${name(second)}` };
   }
@@ -176,6 +260,7 @@ function verdict(spot: Spot, freqs: ActionFrequencies): { main: ActionKind; text
 }
 
 function context(spot: Spot): string {
+  if (spot.stack !== DEFAULT_DEPTH) return shortContext(spot);
   const hero = spot.hero;
   const villain = spot.villain;
   switch (spot.type) {
@@ -224,14 +309,61 @@ function context(spot: Spot): string {
       return `Facing a 4-bet with 100bb stacks you are already pot-committed with your best hands, so you mostly jam or fold; you flat only strong hands that play well ${isInPositionPostflop(hero, villain!) ? 'in position' : 'even out of position'}.`;
     case 'cold4bet':
       return 'You face both an opener and a 3-bettor, so a cold 4-bet needs the very top of your range (QQ+, AK) plus a few blocker bluffs like A5s.';
+    case 'vsAllin':
+      return shortContext(spot);
+  }
+}
+
+const seats = (n: number) => (n === 1 ? 'one player' : `${n} players`);
+
+/** The positional sentence with 40bb or less. */
+function shortContext(spot: Spot): string {
+  const { hero, villain, stack } = spot;
+  const behind = POSITIONS.length - 1 - positionIndex(hero);
+  const left = hero === 'SB' ? 'only the Big Blind is left' : hero === 'BTN' ? 'only the blinds are left' : `${seats(behind)} still act behind you`;
+  const late = villain === 'CO' || villain === 'BTN' || villain === 'SB';
+  switch (spot.type) {
+    case 'RFI':
+      if (stack === 10) return `With 10bb a small raise commits too much of your stack to fold later, so it is all-in or fold; ${left}.`;
+      if (stack === 15) return `With 15bb, ${left}: raise small with the best hands (you want a call) and a few you can fold, and go all-in with hands that hate to be re-raised.`;
+      return `With ${stack}bb, ${left}, and somebody can go all-in over your raise: high cards and big pairs gain value, small suited cards lose it.`;
+    case 'vsOpen':
+    case 'bbDefense': {
+      const who = `The ${villain} opens ${late ? 'wide' : 'a strong range'}`;
+      const price = hero === 'BB' ? 'and you already have 1bb in and close the action' : `and ${left === 'only the Big Blind is left' ? 'the Big Blind is' : 'there are players'} still behind you`;
+      const how = spot.actions.some((a) => a.kind === 'allin') ? `With ${stack}bb a re-raise is all-in.` : `With ${stack}bb a small 3-bet is enough: it leaves you room to fold to an all-in.`;
+      return `${who}, ${price}. ${how}`;
+    }
+    case 'vs3bet':
+      return `With ${stack}bb a 4-bet is all-in: there is no room for a small one. ${isInPositionPostflop(hero, villain!) ? 'You are in position, so calling is an option.' : 'You are out of position, so call only with hands that play well.'}`;
+    default: {
+      const posted = seatStates(spot).find((s) => s.position === hero)!.bet;
+      const pot = potBeforeHero(spot);
+      const need = Math.round(((stack - posted) / (pot + stack - posted)) * 100);
+      const range = spot.heroActed ? `The ${villain} re-raises all-in over your open` : `The ${villain} goes all-in first`;
+      const wide = !spot.heroActed && late ? ' with a wide range' : '';
+      return `${range}${wide}. You call ${formatBb(stack - posted)}bb to win ${formatBb(pot)}bb, so you need about ${need}% equity${hero === 'BB' || spot.heroActed ? '' : ', a bit more because players behind you can still call'}.`;
+    }
   }
 }
 
 /** 1–2 sentence explanation of the correct play. */
 export function explain(spot: Spot, hand: HandClass, freqs: ActionFrequencies): string {
+  // Only the range viewer asks about hands that never get here.
+  const entry = entryRangeSpotId(spot);
+  const before = entry && spot.stack !== DEFAULT_DEPTH ? getFrequencies(entry, hand) : undefined;
+  if (before && before.raise === 0) return `You don’t get here with ${handName(hand)}: when everyone folds to you, it ${before.allin > 0 ? 'goes all-in right away instead of raising small' : 'is a fold'}.`;
   const { main, text } = verdict(spot, freqs);
   const r = role(main);
-  const reason = r === 'check' ? CHECK_REASON : REASONS[categorize(hand)][r];
+  const category = categorize(hand);
+  const short = spot.stack !== DEFAULT_DEPTH;
+  const allIn = short && (main === 'allin' || spot.actions.every((a) => a.kind === 'fold' || a.sizeBb === spot.stack));
+  const reason =
+    r === 'check'
+      ? CHECK_REASON
+      : allIn
+        ? ALLIN_REASONS[category][r]
+        : ((short && r === 'call' && SHORT_CALL[category]) || REASONS[category][r]);
   return `${handName(hand)} is ${text} here: ${reason}. ${context(spot)}`;
 }
 
@@ -246,6 +378,13 @@ export const SIMPLE_CONCEPTS: Record<SpotType, string> = {
   squeeze: 'With a raiser and a caller, raise big with your best hands and fold most others.',
   vs4bet: 'Facing a 4-bet, keep only premium hands. With 100bb stacks the best ones simply go all-in.',
   cold4bet: 'When there is already a raise and a re-raise, only the very best hands should continue.',
+  vsAllin: 'When someone is all-in you can only call or fold. Call when your hand wins often enough for the price — a better hand than they need to go all-in with.',
+};
+
+/** Where a short stack changes the basic idea. */
+const SHORT_CONCEPTS: Partial<Record<Depth, Partial<Record<SpotType, string>>>> = {
+  15: { RFI: 'With 15bb you can raise small, go all-in or fold when everyone folds to you. Raise small with your very best hands, go all-in with good hands that don’t want to be re-raised.' },
+  10: { RFI: 'With 10bb there is no room for a small raise: go all-in or fold. The fewer players behind you, the more hands you can go all-in with.' },
 };
 
 const SIMPLE_HAND: Record<HandCategory, string> = {
@@ -268,5 +407,5 @@ const SIMPLE_HAND: Record<HandCategory, string> = {
 /** Short, beginner-friendly explanation: the verdict in simple words + the basic concept. */
 export function explainSimple(spot: Spot, hand: HandClass, freqs: ActionFrequencies): string {
   const { text } = verdict(spot, freqs);
-  return `${handName(hand)} is ${SIMPLE_HAND[categorize(hand)]}, so this is ${text}. ${SIMPLE_CONCEPTS[spot.type]}`;
+  return `${handName(hand)} is ${SIMPLE_HAND[categorize(hand)]}, so this is ${text}. ${SHORT_CONCEPTS[spot.stack]?.[spot.type] ?? SIMPLE_CONCEPTS[spot.type]}`;
 }

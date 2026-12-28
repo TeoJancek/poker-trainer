@@ -7,7 +7,7 @@ import { answerCheckupRun, createCheckupRun, currentCheckupItem, isCheckupCandid
 import { buildDailyRun, dailySummary, isDailyStale } from '../coach/daily';
 import { toLocalDate } from '../coach/dates';
 import { advanceDeckRun, answerDeckRun, deckScore, finishDeckRun, isDeckAnswered } from '../coach/deckRun';
-import { analyzeLeaks } from '../coach/leaks';
+import { analyzeLeaks, previousReport } from '../coach/leaks';
 import { addMistake, applyReview, buildReviewRun, passesReview, reviewCardId } from '../coach/review';
 import { MAX_REPORTS, type CheckupKind, type CheckupScope, type DeckRun, type LocalDate } from '../coach/types';
 import { getLesson } from '../learn/lessons';
@@ -18,9 +18,10 @@ import { buyChips, canDeal, cashResult, dealHand, finishHand, newCash, newSng, s
 import { MAX_HANDS, MAX_SESSION_LOG, type Decision, type HandRecord, type PlayGame, type PlaySession } from '../play/types';
 import { closeness } from '../poker/dealer';
 import { grade, type Result } from '../poker/grading';
-import type { HistoryRecord, HistorySource } from '../poker/history';
+import { depthOf, type HistoryRecord, type HistorySource } from '../poker/history';
 import { getFrequencies } from '../poker/ranges';
 import { difficultyFor, ratingDelta } from '../poker/rating';
+import { DEFAULT_DEPTH, type Depth } from '../poker/sizes';
 import { getSpot, type ActionKind } from '../poker/spots';
 import { bestStreak as computeBestStreak, currentStreak } from '../poker/stats';
 import { openDatabase, type Database } from './database';
@@ -318,6 +319,7 @@ export function gradeAnswer(
     ts: now,
     spotId,
     spotType: spot.type,
+    stack: spot.stack,
     hero: spot.hero,
     villain: spot.villain,
     hand,
@@ -531,8 +533,8 @@ export function finishQuiz(lessonId: string): void {
 
 // ───────────── Checkup ─────────────
 
-export function startCheckup(kind: CheckupKind, scope: CheckupScope = 'core'): void {
-  setState({ ...state, checkup: createCheckupRun(kind, scope, Math.random, Date.now(), newId()) });
+export function startCheckup(kind: CheckupKind, scope: CheckupScope = 'core', stack: Depth = DEFAULT_DEPTH): void {
+  setState({ ...state, checkup: createCheckupRun(kind, scope, Math.random, Date.now(), newId(), stack) });
 }
 
 /** Answer the hand on screen (no feedback). Saved immediately, so the checkup can be resumed. */
@@ -551,7 +553,8 @@ export function answerCheckup(action: ActionKind): void {
 export function finishCheckup(): string | undefined {
   const run = state.checkup;
   if (!run || !isCheckupComplete(run)) return undefined;
-  const report = analyzeLeaks({ run, history: state.history, now: Date.now(), previous: state.reports.slice(-1) });
+  const previous = previousReport(state.reports, depthOf(run));
+  const report = analyzeLeaks({ run, history: state.history, now: Date.now(), previous: previous ? [previous] : [] });
   const { checkup: _done, ...rest } = state;
   setState({ ...rest, reports: [...state.reports, report].slice(-MAX_REPORTS) });
   return report.id;
@@ -591,8 +594,7 @@ export function clearReviewRun(): void {
  */
 export function ensureDailyRun(today: LocalDate = toLocalDate()): void {
   if (!isDailyStale(state.daily.run, today)) return;
-  const latest = state.reports[state.reports.length - 1];
-  const run = buildDailyRun({ deck: state.review, report: latest, history: state.history, postflop: state.postflop.records, today, random: Math.random, now: Date.now() });
+  const run = buildDailyRun({ deck: state.review, reports: state.reports, history: state.history, postflop: state.postflop.records, today, random: Math.random, now: Date.now() });
   setState({ ...state, daily: { ...state.daily, run } });
 }
 

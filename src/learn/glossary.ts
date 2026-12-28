@@ -26,6 +26,9 @@ export const GLOSSARY: GlossaryTerm[] = [
   { id: 'pot-odds', term: 'Pot odds', definition: 'The price you get on a call: the amount to call divided by the final pot. Calling 1.5bb when the pot will then be 5.5bb needs 1.5 ÷ 5.5 ≈ 27% equity.' },
   { id: 'blocker', term: 'Blocker', definition: 'A card in your hand that makes certain opponent hands less likely. An ace “blocks” AA and AK, which is why A5s makes a good bluff 3-bet.' },
   { id: 'mixed', term: 'Mixed strategy', definition: 'Playing the same hand in different ways at certain frequencies (e.g. raise 60%, call 40%) so opponents can’t exploit you. Close hands are mixed.' },
+  { id: 'effective-stack', term: 'Effective stack', definition: 'The smaller of the two stacks in a hand: the most you can win or lose against that player. With 40bb against 12bb you play a 12bb hand.' },
+  { id: 'all-in', term: 'All-in', definition: 'Putting in your whole stack. After that you can’t fold or be raised anymore. With 10bb or less, all-in or fold is the best plan when everyone folds to you.' },
+  { id: 'nash', term: 'Nash equilibrium', definition: 'A set of ranges where nobody can win more by playing differently. The 10bb all-in and calling ranges are calculated this way, counting chips and not prize money.' },
   // Postflop
   { id: 'equity', term: 'Equity', definition: 'Your share of the pot if all the cards were dealt now with no more betting. 40% equity means you would win about 40% of the time (ties count half).' },
   { id: 'c-bet', term: 'C-bet (continuation bet)', definition: 'A bet on the flop by the player who raised last before the flop. It continues the story that you have a strong hand.' },
@@ -59,6 +62,7 @@ export const SPOT_TYPE_TERMS: Record<SpotType, string[]> = {
   squeeze: ['squeeze', 'cold-call'],
   vs4bet: ['4-bet', 'blocker'],
   cold4bet: ['cold-4-bet', 'blocker'],
+  vsAllin: ['all-in', 'effective-stack', 'pot-odds'],
 };
 
 /** Terms shown when you tap the drill label in the postflop trainer. */

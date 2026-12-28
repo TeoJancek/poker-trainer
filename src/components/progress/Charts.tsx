@@ -30,6 +30,7 @@ const SHORT: Record<SpotType, string> = {
   squeeze: 'Squeeze',
   vs4bet: 'vs 4b',
   cold4bet: 'Cold 4b',
+  vsAllin: 'vs All-in',
 };
 
 const dateX = (d: LocalDate) => {

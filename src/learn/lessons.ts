@@ -1,6 +1,7 @@
 /**
  * ┌──────────────────────────────────────────────────────────────────────────┐
- * │  ALL LESSON CONTENT LIVES IN THIS FILE — one object per lesson.          │
+ * │  LESSON CONTENT — one object per lesson. The Short stacks and Postflop   │
+ * │  tracks have their own files: shortStackLessons.ts, postflopLessons.ts.  │
  * │  Edit or add lessons freely; ids must stay unique (progress is saved     │
  * │  per id). tracks.ts says which track a lesson is in, and the order.      │
  * └──────────────────────────────────────────────────────────────────────────┘
@@ -20,6 +21,7 @@ import type { DrillConfig } from '../poker/drill';
 import type { ActionKind } from '../poker/spots';
 import type { PostflopChoice, PostflopDrillConfig } from '../postflop/types';
 import { POSTFLOP_LESSONS } from './postflopLessons';
+import { SHORT_STACK_LESSONS } from './shortStackLessons';
 
 export type LessonVisual =
   | { kind: 'table'; spotId: string; caption?: string }
@@ -567,6 +569,7 @@ These spots are rare but expensive: one mistake costs a whole stack, so they’r
     ],
     practice: { spotTypes: ['RFI', 'vsOpen', 'bbDefense', 'vs3bet', 'vsLimp', 'bbVsLimp', 'squeeze', 'vs4bet', 'cold4bet'], positions: [], pureOnly: true },
   },
+  ...SHORT_STACK_LESSONS,
   ...POSTFLOP_LESSONS,
 ];
 

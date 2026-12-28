@@ -4,7 +4,7 @@
  *
  * How a checkup is dealt (createCheckupRun):
  *  1. Spot types: the N hands are split as evenly as possible across the scope's spot types
- *     (core = RFI, vs Open, BB Defense, vs 3-bet; all = every type). The remainder goes to random types.
+ *     (core = RFI, vs Open, BB Defense, vs 3-bet; all = every type; a short stack: every type of that depth). The remainder goes to random types.
  *  2. Positions: within a type, its hands are split evenly across hero positions, then across that
  *     position's spots (e.g. vs Open on the BTN: vs UTG / HJ / CO). Remainders again go to random picks.
  *  3. Hand groups: slots are filled in random order; each slot takes the hand group that has the
@@ -19,7 +19,8 @@ import { ALL_HANDS, dealCardsForHand, gridPosition, handAt, type HandClass, type
 import { handWeights, weightedPick } from '../poker/dealer';
 import { POSITIONS } from '../poker/positions';
 import { getRange, type ActionFrequencies } from '../poker/ranges';
-import { CORE_SPOT_TYPES, SPOTS, SPOT_TYPES, entryRangeSpotId, type ActionKind, type Spot, type SpotType } from '../poker/spots';
+import { DEFAULT_DEPTH, type Depth } from '../poker/sizes';
+import { CORE_SPOT_TYPES, entryRangeSpotId, spotTypesAt, spotsAt, type ActionKind, type Spot, type SpotType } from '../poker/spots';
 import { CHECKUP_PURE_FREQ, CHECKUP_TRIVIAL_RADIUS } from './config';
 import { handGroup } from './handGroups';
 import {
@@ -33,8 +34,9 @@ import {
   type HandGroup,
 } from './types';
 
-export function checkupSpotTypes(scope: CheckupScope): SpotType[] {
-  return scope === 'core' ? [...CORE_SPOT_TYPES] : [...SPOT_TYPES];
+/** With a short stack there are only a few types, so a checkup always covers them all. */
+export function checkupSpotTypes(scope: CheckupScope, stack: Depth = DEFAULT_DEPTH): SpotType[] {
+  return scope === 'core' && stack === DEFAULT_DEPTH ? [...CORE_SPOT_TYPES] : spotTypesAt(stack);
 }
 
 /** The highest-frequency action among the spot's options (ties → the first in the spot's order). */
@@ -102,11 +104,11 @@ function splitEvenly<T>(n: number, buckets: readonly T[], random: RandomFn): Map
 }
 
 /** Step 1 + 2: the list of spots to deal (one entry per hand). */
-function spotSlots(types: readonly SpotType[], n: number, random: RandomFn): Spot[] {
+function spotSlots(spots: readonly Spot[], types: readonly SpotType[], n: number, random: RandomFn): Spot[] {
   const slots: Spot[] = [];
   const perType = splitEvenly(n, types, random);
   for (const type of types) {
-    const ofType = SPOTS.filter((s) => s.type === type && checkupCandidates(s).length > 0);
+    const ofType = spots.filter((s) => s.type === type && checkupCandidates(s).length > 0);
     const heroes = POSITIONS.filter((p) => ofType.some((s) => s.hero === p));
     const perHero = splitEvenly(perType.get(type) ?? 0, heroes, random);
     for (const hero of heroes) {
@@ -148,9 +150,11 @@ export function createCheckupRun(
   random: RandomFn = Math.random,
   now: number = Date.now(),
   id: string = `checkup-${now}`,
+  stack: Depth = DEFAULT_DEPTH,
 ): CheckupRun {
-  const types = checkupSpotTypes(scope);
-  const slots = shuffle(spotSlots(types, CHECKUP_LENGTH[kind], random), random);
+  const types = checkupSpotTypes(scope, stack);
+  const spots = spotsAt(stack);
+  const slots = shuffle(spotSlots(spots, types, CHECKUP_LENGTH[kind], random), random);
   const groupCount = new Map<HandGroup, number>(HAND_GROUPS.map((g) => [g, 0]));
   const used = new Set<string>();
   const picked: { spot: Spot; hand: HandClass }[] = [];
@@ -162,7 +166,7 @@ export function createCheckupRun(
     let free = remaining(spot);
     if (free.length === 0) {
       // Spot exhausted (only possible with very small ranges): use another spot of the same type.
-      const alt = SPOTS.filter((s) => s.type === slot.type && remaining(s).length > 0);
+      const alt = spots.filter((s) => s.type === slot.type && remaining(s).length > 0);
       if (alt.length === 0) continue;
       spot = alt[Math.floor(random() * alt.length)];
       free = remaining(spot);
@@ -185,7 +189,7 @@ export function createCheckupRun(
     hand,
     cards: dealCardsForHand(hand, random),
   }));
-  return { id, kind, scope, items: spreadSpots(items), answers: [], startedAt: now, updatedAt: now };
+  return { id, kind, scope, ...(stack === DEFAULT_DEPTH ? {} : { stack }), items: spreadSpots(items), answers: [], startedAt: now, updatedAt: now };
 }
 
 export const isCheckupComplete = (run: CheckupRun): boolean => run.answers.length >= run.items.length;

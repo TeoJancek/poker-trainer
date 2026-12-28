@@ -50,7 +50,7 @@ export function seedData(now = Date.now()): AppData {
     const result = grade(spot, getFrequencies(spot.id, hand), action);
     const delta = ratingDelta(rating, difficultyFor(closeness(spot, hand)), result);
     rating = Math.round((rating + delta) * 10) / 10;
-    const rec: HistoryRecord = { id: `seed-${id++}`, ts, spotId: spot.id, spotType: spot.type, hero: spot.hero, villain: spot.villain, hand, action, result, ratingDelta: delta, ...extra };
+    const rec: HistoryRecord = { id: `seed-${id++}`, ts, spotId: spot.id, spotType: spot.type, stack: spot.stack, hero: spot.hero, villain: spot.villain, hand, action, result, ratingDelta: delta, ...extra };
     history.push(rec);
     return rec;
   };

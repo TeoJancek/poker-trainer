@@ -4,6 +4,7 @@
  * No id → the latest report; no report at all → an empty state with a Start button.
  */
 import { useState } from 'react';
+import { previousReport } from '../coach/leaks';
 import type { LeakExample } from '../coach/types';
 import { useToday } from '../coach/useToday';
 import { HandSpotSheet } from '../components/report/HandSpotSheet';
@@ -11,6 +12,7 @@ import { LeakCard } from '../components/report/LeakCard';
 import { PostflopLeaks } from '../components/report/PostflopLeaks';
 import { NextStepsCard, ReportComparison, ReportHero, ReportHistory, StrengthList } from '../components/report/ReportParts';
 import { deckStats } from '../coach/review';
+import { depthOf } from '../poker/history';
 import { ArrowRightIcon, Card, CheckCircleIcon, ClipboardIcon, EmptyState, InfoIcon, LinkButton, PageHeader, PlayTriangleIcon, SectionHeader } from '../design';
 import { href, useRoute } from '../router';
 import { useAppData } from '../state/store';
@@ -27,7 +29,7 @@ export function ReportScreen() {
   const found = id ? reports.findIndex((r) => r.id === id) : -1;
   const index = found >= 0 ? found : reports.length - 1;
   const report = reports[index];
-  const prev = index > 0 ? reports[index - 1] : undefined;
+  const prev = report && previousReport(reports, depthOf(report), index);
 
   const cta = checkup ? (
     <LinkButton href={href('/checkup')} variant="primary" leadingIcon={<PlayTriangleIcon />}>

@@ -94,6 +94,7 @@ export function TrainerSession({ drill, dealing, fourColor }: TrainerSessionProp
         ts: Date.now(),
         spotId: spot.id,
         spotType: spot.type,
+        stack: spot.stack,
         hero: spot.hero,
         villain: spot.villain,
         hand: snap.hand,

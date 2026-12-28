@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { completionPercent, isCompleted, quizScore, recordQuiz } from './progress';
 import { LESSONS } from './lessons';
 import { GLOSSARY, SPOT_TYPE_TERMS, getTerm } from './glossary';
-import { SPOT_TYPES, getSpot } from '../poker/spots';
+import { ALL_SPOT_TYPES, getSpot } from '../poker/spots';
 import { spotsForDrill } from '../poker/drill';
 
 const ids = ['a', 'b', 'c'];
@@ -29,9 +29,9 @@ describe('lesson quiz scoring', () => {
 });
 
 describe('lesson and glossary data', () => {
-  it('has 14 lessons with unique ids, short bodies and a quiz that deals spots', () => {
-    expect(LESSONS).toHaveLength(14);
-    expect(new Set(LESSONS.map((l) => l.id)).size).toBe(14);
+  it('has 19 lessons with unique ids, short bodies and a quiz that deals spots', () => {
+    expect(LESSONS).toHaveLength(19);
+    expect(new Set(LESSONS.map((l) => l.id)).size).toBe(19);
     for (const lesson of LESSONS) {
       const words = lesson.body.split(/\s+/).filter(Boolean).length;
       expect(words, lesson.id).toBeLessThanOrEqual(260);
@@ -45,7 +45,7 @@ describe('lesson and glossary data', () => {
   });
 
   it('defines every glossary term referenced by spot types', () => {
-    for (const t of SPOT_TYPES) {
+    for (const t of ALL_SPOT_TYPES) {
       expect(SPOT_TYPE_TERMS[t].length, t).toBeGreaterThan(0);
       for (const id of SPOT_TYPE_TERMS[t]) expect(getTerm(id), id).toBeDefined();
     }
